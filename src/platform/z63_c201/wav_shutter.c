@@ -233,7 +233,7 @@ static int shs_arm(const wav_shutter_view *view)
 static void shs_save(uint32_t preset)
 {
     char digit = (char)('0' + (preset <= FX_Z63_WAV_SHUTTER_PRESETS ? preset : 0u));
-    int32_t fd = fx_z63_journal_native_open(SHS_CFG_PATH, 0x101u, 0u);
+    int32_t fd = fx_z63_journal_native_open(SHS_CFG_PATH, 0x301u, 0u);  /* 0x101 does not rewrite an existing file */
     if (fd < 0)
         return;
     uint32_t done = 0u;
