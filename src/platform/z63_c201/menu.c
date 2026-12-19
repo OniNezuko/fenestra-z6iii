@@ -12,6 +12,7 @@
 #include "wav_shutter.h"
 #include "theme_builtin.h"
 #include "cleanup_builtin.h"
+#include "video_orient.h"
 #include "sound_layout.h"
 #include "item51_runtime.h"
 #include "nlog_nr_runtime.h"
@@ -50,6 +51,7 @@ enum {
     PRORES_OPTION_PAGE = 0x7007u,
     THEME_PAGE = 0x7012u,              /* Setup > 界面风格: the themes on the card */
     CLEANUP_PAGE = 0x7013u,            /* Setup > 清理存储卡 */
+    ORIENT_OPTION_PAGE = 0x700Eu,      /* Video > 竖拍视频 */
     STOCK_ROWS = 50u,
     MONITOR_STOCK_ROWS = FX_Z63_MONITOR_STOCK_ROWS,
     MONITOR_BL_ROW = 29u,
@@ -130,10 +132,14 @@ enum {
     CLEANUP_DELETE_TEXT,
     CLEANUP_KEEP_TEXT,
     CLEANUP_TEXT_END,
+    ORIENT_ROW_TEXT = CLEANUP_TEXT_END,
+    ORIENT_TITLE_TEXT,
+    ORIENT_OPT_TEXT,
+    ORIENT_TEXT_END = ORIENT_OPT_TEXT + FX_Z63_VO_COUNT,
     TEXT_BANK_END = 3660u,
 };
 _Static_assert(VIDEO_HELP_END <= FX_Z63_PIXEL_TEXT_BASE, "module row and video help text IDs are free");
-_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && CLEANUP_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
+_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && ORIENT_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
                "theme text IDs are free");
 _Static_assert(MODULE_PAGE_BASE + FX_Z63_MODULE_ROW_OWNERS <= 0x7020u, "module page IDs are free");
 _Static_assert(OG_OPT_TEXT == DESQ_OPT_TEXT + 8u, "Open Gate text IDs follow Desqueeze");
@@ -199,6 +205,7 @@ typedef struct {
     const uintptr_t *stock_monitor_events;
     FxNativeEvent bl_handlers[BL_EVENT_COUNT];
     FxNativeMenu h265_menu, nraw_menu, desq_menu, nlonr_menu, va_menu, bl_menu;
+    FxNativeMenu orient_menu;
     FxNativeMenu photo_menu, video_category_menu, focus_menu, system_menu, system_spare;
     /* The System page is rebuilt when module rows come or go. The page the
      * firmware was last given is never rebuilt in place: the new one is
@@ -574,6 +581,13 @@ static uint32_t handled(void *context) {
             (void)fx_z63_wav_shutter_select(state->owner, (value)); \
         return 1u; \
     }
+#define ORIENT_CHOICE(name, value) \
+    static uint32_t name(void *context) { \
+        (void)context; \
+        FxZ63Menu *state = menu_state(); \
+        if (state) (void)fx_z63_video_orient_select(state->owner, (value)); \
+        return 1u; \
+    }
 #define NLONR_CHOICE(name, value) \
     static uint32_t name(void *context) { \
         (void)context; \
@@ -595,6 +609,10 @@ static uint32_t handled(void *context) {
         if (state) (void)fx_z63_item51_select_blacklevel(state->owner, (value)); \
         return 1u; \
     }
+ORIENT_CHOICE(select_orient_off, FX_Z63_VO_OFF)
+ORIENT_CHOICE(select_orient_cw90, FX_Z63_VO_CW90)
+ORIENT_CHOICE(select_orient_ccw90, FX_Z63_VO_CCW90)
+ORIENT_CHOICE(select_orient_180, FX_Z63_VO_180)
 H265_CHOICE(select_h265_100, Z63_H265_TIER_100)
 H265_CHOICE(select_h265_60, Z63_H265_TIER_60)
 H265_CHOICE(select_h265_45, Z63_H265_TIER_45)
@@ -661,6 +679,7 @@ FEATURE_TOGGLE(toggle_battery_guard, Z63_FEATURE_BATTERY_GUARD)
 FEATURE_TOGGLE(toggle_cfgmenu, Z63_FEATURE_CFGMENU)
 FEATURE_TOGGLE(toggle_theme, Z63_FEATURE_THEME)
 FEATURE_TOGGLE(toggle_card_cleanup, Z63_FEATURE_CARD_CLEANUP)
+FEATURE_TOGGLE(toggle_video_orient, Z63_FEATURE_VIDEO_ORIENT)
 FEATURE_TOGGLE(toggle_compose, Z63_FEATURE_COMPOSE)
 FEATURE_TOGGLE(toggle_false_color, Z63_FEATURE_FALSE_COLOR)
 FEATURE_TOGGLE(toggle_gyro_gcsv, Z63_FEATURE_GYRO_GCSV)
@@ -778,6 +797,7 @@ static uintptr_t feature_toggle_action(uint32_t id_code) {
     case Z63_FEATURE_PHOTO_TOOLS: return (uintptr_t)toggle_photo_tools;
     case Z63_FEATURE_THEME: return (uintptr_t)toggle_theme;
     case Z63_FEATURE_CARD_CLEANUP: return (uintptr_t)toggle_card_cleanup;
+    case Z63_FEATURE_VIDEO_ORIENT: return (uintptr_t)toggle_video_orient;
     default: return 0u;
     }
 }
@@ -1242,6 +1262,9 @@ static int sync_layouts(FxZ63Menu *state) {
         feature_mask |= FX_Z63_VIDEO_FEATURE_DESQ;
     if (fx_z63_fenestra_feature_allowed(state->owner, "item51.nlog_nr"))
         feature_mask |= FX_Z63_VIDEO_FEATURE_NLOG_NR;
+    if (fx_z63_video_orient_allowed(state->owner) &&
+        fx_z63_video_orient_state() == FX_Z63_VO_INSTALLED)
+        feature_mask |= FX_Z63_VIDEO_FEATURE_ORIENT;
     const int enable_va =
         fx_z63_fenestra_feature_allowed(state->owner, "item51.view_assist") != 0;
     const int enable_bl =
@@ -1260,6 +1283,8 @@ static int sync_layouts(FxZ63Menu *state) {
             .terminal = 0x3f2u, .nraw_page = NRAW_OPTION_PAGE,
             .h265_page = H265_OPTION_PAGE, .desq_page = DESQ_OPTION_PAGE,
             .nlog_nr_page = NLONR_OPTION_PAGE,
+            .orient_row = 0x7f45u, .orient_text = ORIENT_ROW_TEXT,
+            .orient_page = ORIENT_OPTION_PAGE,
             .action = (uintptr_t)handled,
             .enable_nlog_nr = (feature_mask & FX_Z63_VIDEO_FEATURE_NLOG_NR) != 0u,
         };
@@ -1620,6 +1645,13 @@ void fx_z63_menu_install(FxZ63PortState *owner) {
             {NLONR_OPT_TEXT + 3u, 0x7e43u, 0u, 0u, (uintptr_t)select_nlog_nr_off, NLONR_OPTION_PAGE},
             {BACK_TEXT, 0x7e4fu, 0u, 0u, (uintptr_t)handled, VIDEO_PAGE},
         };
+        const FxNativeEntry orient_entries[] = {
+            {ORIENT_OPT_TEXT, 0x7e60u, 0u, 0u, (uintptr_t)select_orient_off, ORIENT_OPTION_PAGE},
+            {ORIENT_OPT_TEXT + 1u, 0x7e61u, 0u, 0u, (uintptr_t)select_orient_cw90, ORIENT_OPTION_PAGE},
+            {ORIENT_OPT_TEXT + 2u, 0x7e62u, 0u, 0u, (uintptr_t)select_orient_ccw90, ORIENT_OPTION_PAGE},
+            {ORIENT_OPT_TEXT + 3u, 0x7e63u, 0u, 0u, (uintptr_t)select_orient_180, ORIENT_OPTION_PAGE},
+            {BACK_TEXT, 0x7e6fu, 0u, 0u, (uintptr_t)handled, VIDEO_PAGE},
+        };
         const FxNativeMenuProfile option_profile = {
             video, &video_rows[NRAW_DONOR_ROW], state->navigation, 0x3f2u, 0x2abu,
             {0x2b3u, 0x2b8u, 0x2ccu, 0x2dbu}, 0x712u, VIDEO_PAGE,
@@ -1636,6 +1668,10 @@ void fx_z63_menu_install(FxZ63PortState *owner) {
             fx_native_menu_build(&state->nlonr_menu, &option_profile, NLONR_OPTION_PAGE,
                                  NLONR_TITLE_TEXT, nlonr_entries,
                                  (uint32_t)(sizeof(nlonr_entries) / sizeof(*nlonr_entries)),
+                                 callbacks) != FX_OK ||
+            fx_native_menu_build(&state->orient_menu, &option_profile, ORIENT_OPTION_PAGE,
+                                 ORIENT_TITLE_TEXT, orient_entries,
+                                 (uint32_t)(sizeof(orient_entries) / sizeof(*orient_entries)),
                                  callbacks) != FX_OK) {
             fx_card_boot_release(0, state);
             return;
@@ -1898,7 +1934,7 @@ void fx_z63_menu_install(FxZ63PortState *owner) {
 static int custom_option_page(uint32_t page) {
     return page == H265_OPTION_PAGE || page == NRAW_OPTION_PAGE ||
            page == DESQ_OPTION_PAGE || page == PRORES_OPTION_PAGE ||
-           page == NLONR_OPTION_PAGE ||
+           page == NLONR_OPTION_PAGE || page == ORIENT_OPTION_PAGE ||
            page == LOG_OPTION_PAGE || page == VA_OPTION_PAGE ||
            page == BL_OPTION_PAGE;
 }
@@ -1942,7 +1978,7 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
         (page == FENESTRA_PAGE || page == VIDEO_PAGE || page == MONITOR_PAGE ||
          page == H265_OPTION_PAGE || page == NRAW_OPTION_PAGE ||
          page == DESQ_OPTION_PAGE || page == VIDEO_FILE || page == VIDEO_TONE ||
-         page == NLONR_OPTION_PAGE || page == VA_OPTION_PAGE ||
+         page == NLONR_OPTION_PAGE || page == VA_OPTION_PAGE || page == ORIENT_OPTION_PAGE ||
          page == BL_OPTION_PAGE || page == FRAME_PAGE_ID || modules_page(page) ||
          page == THEME_PAGE || page == CLEANUP_PAGE ||
          page == FX_Z63_AI_MODEL_PAGE ||
@@ -2039,6 +2075,9 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
                 if (page == NLONR_OPTION_PAGE &&
                     fx_z63_fenestra_feature_allowed(state->owner, "item51.nlog_nr"))
                     return &state->nlonr_menu.page;
+                if (page == ORIENT_OPTION_PAGE &&
+                    (state->video_feature_mask & FX_Z63_VIDEO_FEATURE_ORIENT) != 0u)
+                    return &state->orient_menu.page;
             }
             if (state->monitor_installed) {
                 if (page == MONITOR_PAGE &&
@@ -2135,6 +2174,7 @@ static const uint16_t *ext_feature_label(uint32_t id_code, uint32_t li) {
         [Z63_FEATURE_PHOTO_TOOLS]     = {u"照片工具扩展",   u"相片工具擴展"},
         [Z63_FEATURE_THEME]           = {u"界面风格",       u"介面風格"},
         [Z63_FEATURE_CARD_CLEANUP]    = {u"清理存储卡",     u"清理記憶卡"},
+        [Z63_FEATURE_VIDEO_ORIENT]    = {u"竖拍视频",       u"直拍影片"},
     };
     if (id_code >= 1u && id_code < 32u && labels[id_code][li][0])
         return labels[id_code][li];
@@ -2257,6 +2297,31 @@ static const uint16_t *cleanup_text(FxZ63Menu *state, uint32_t id, uint32_t li) 
     }
     *o = 0;
     return buf;
+}
+
+static const uint16_t *orient_text(uint32_t id, uint32_t li) {
+    static const uint16_t orient_row[2][FX_Z63_VO_COUNT][24] = {
+        {u"竖拍视频: 关闭", u"竖拍视频: 顺时针 90°", u"竖拍视频: 逆时针 90°",
+         u"竖拍视频: 180°"},
+        {u"直拍影片: 關閉", u"直拍影片: 順時針 90°", u"直拍影片: 逆時針 90°",
+         u"直拍影片: 180°"},
+    };
+    static const uint16_t orient_choice[2][FX_Z63_VO_COUNT][2][28] = {
+        {{u"✓ 关闭 (横向, 原厂)", u"关闭 (横向, 原厂)"},
+         {u"✓ 顺时针旋转 90°", u"顺时针旋转 90°"},
+         {u"✓ 逆时针旋转 90°", u"逆时针旋转 90°"},
+         {u"✓ 旋转 180°", u"旋转 180°"}},
+        {{u"✓ 關閉 (橫向, 原廠)", u"關閉 (橫向, 原廠)"},
+         {u"✓ 順時針旋轉 90°", u"順時針旋轉 90°"},
+         {u"✓ 逆時針旋轉 90°", u"逆時針旋轉 90°"},
+         {u"✓ 旋轉 180°", u"旋轉 180°"}},
+    };
+    uint32_t mode = fx_z63_video_orient_mode();
+    if (mode >= FX_Z63_VO_COUNT) mode = FX_Z63_VO_OFF;
+    if (id == ORIENT_ROW_TEXT) return orient_row[li][mode];
+    if (id == ORIENT_TITLE_TEXT) return li ? u"直拍影片 (播放時的方向)" : u"竖拍视频 (播放时的方向)";
+    uint32_t index = id - ORIENT_OPT_TEXT;
+    return orient_choice[li][index < FX_Z63_VO_COUNT ? index : 0u][mode == index ? 0u : 1u];
 }
 
 void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint32_t *bytes) {
@@ -2533,10 +2598,11 @@ void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint3
         *bytes = length * (uint32_t)sizeof(uint16_t);
         return;
     }
-    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)CLEANUP_TEXT_END) {
+    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)ORIENT_TEXT_END) {
         uint32_t tli = language == 9 ? 1u : 0u;
         *text = id < (int32_t)THEME_TEXT_END ? theme_text(state, (uint32_t)id, tli)
-                                             : cleanup_text(state, (uint32_t)id, tli);
+              : id < (int32_t)CLEANUP_TEXT_END ? cleanup_text(state, (uint32_t)id, tli)
+                                               : orient_text((uint32_t)id, tli);
         uint32_t length = 0u;
         while ((*text)[length]) ++length;
         *bytes = length * (uint32_t)sizeof(uint16_t);
@@ -2781,7 +2847,9 @@ uint64_t fx_z63_menu_navigate(uint32_t page) {
                 (page == DESQ_OPTION_PAGE &&
                  fx_z63_fenestra_feature_allowed(state->owner, "desqueeze")) ||
                 (page == NLONR_OPTION_PAGE &&
-                 fx_z63_fenestra_feature_allowed(state->owner, "item51.nlog_nr"));
+                 fx_z63_fenestra_feature_allowed(state->owner, "item51.nlog_nr")) ||
+                (page == ORIENT_OPTION_PAGE &&
+                 (state->video_feature_mask & FX_Z63_VIDEO_FEATURE_ORIENT) != 0u);
         }
         if (!enabled && state->monitor_installed) {
             enabled = (page == VA_OPTION_PAGE &&

@@ -58,12 +58,13 @@ C2.01 仍不提供 `core.hooks`；代码修改一律经 `z63.code.patch`，以�
 
 | 功能 | 菜单 | 说明 |
 | --- | --- | --- |
-| 自定义快门声 `wav_shutter` | 自定义设定 › 相机声音 › 卡内 WAV | 播放处理器来自真机验收过的 shutter.wlm；见 [docs/z63-wav-shutter.md](docs/z63-wav-shutter.md) |
+| 自定义快门声 `wav_shutter` | 设定菜单 › 照相机声音 › 卡内 WAV | 播放处理器来自真机验收过的 shutter.wlm；见 [docs/z63-wav-shutter.md](docs/z63-wav-shutter.md) |
 | 界面风格 `theme` | 设定菜单 › 界面风格 | 主题加载器来自 z6iii-theme-loader（MPL-2.0）；见 [docs/z63-theme.md](docs/z63-theme.md) |
 | 清理存储卡 `card_cleanup` | 设定菜单 › 清理存储卡 | 来自真机验收过的 cleanup.wlm；见 [docs/z63-card-cleanup.md](docs/z63-card-cleanup.md) |
+| 竖拍视频 `video_orient` | 视频拍摄菜单 › 竖拍视频 | 来自真机验收过的 vorient.wlm；见 [docs/z63-video-orient.md](docs/z63-video-orient.md) |
 
-每项都在 系统与调试 页有开关。快门声与界面风格在卡上仍有对应的旧模块（`PLUGINS\shutter.wlm`、
-`PLUGINS\theme.wlm`）时不启用，以免两者写同一批钩子。`GATE.CFG` 改为 v3 记录，
+每项都在 系统与调试 页有开关。快门声、界面风格与竖拍视频在卡上仍有对应的旧模块（`PLUGINS\shutter.wlm`、
+`PLUGINS\theme.wlm`、`PLUGINS\vorient.wlm`）时不启用，以免两者写同一批钩子。`GATE.CFG` 改为 v3 记录，
 旧卡上新增的功能默认开启（见 [docs/z63-card-cleanup.md](docs/z63-card-cleanup.md)）。
 
 ## 验证

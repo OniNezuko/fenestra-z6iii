@@ -548,6 +548,43 @@ def shutter_sound_cave(out, original):
     return rows
 
 
+VO_CAVE = 0x417f1000
+VO_SITE, VO_SITE_STOCK = 0x40ce5b70, 0xd100c3ff     # tkhd matrix copy: sub sp, sp, #0x30
+
+
+def video_orient_cave(out, original):
+    """Links video_orient_cave.S at VO_CAVE + 0x40 (the handler returns to
+    VO_SITE + 4) and returns the assembly rows the Port copies into that page
+    at attach (video_orient.c)."""
+    if int.from_bytes(original[VO_SITE-BASE:VO_SITE-BASE+4], 'little') != VO_SITE_STOCK:
+        raise ValueError(f'Z6III C2.01 portrait video site differs at {VO_SITE:#x}')
+    if any(original[VO_CAVE-BASE:VO_CAVE-BASE+0x1000]):
+        raise ValueError(f'Z6III C2.01 portrait video cave page {VO_CAVE:#x} is not zero')
+    obj, elf, script, raw = (out/f'vo_cave.{ext}' for ext in ('o', 'elf', 'ld', 'bin'))
+    run('clang', '--target=aarch64-none-elf', '-c', ROOT/'src/platform/z63_c201/video_orient_cave.S', '-o', obj)
+    script.write_text(f'COPY_NEXT = {VO_SITE + 4:#x};\n'
+                      f'SECTIONS {{ . = {VO_CAVE + 0x40:#x}; .cave : {{ *(.cave) }} '
+                      '/DISCARD/ : { *(.text) *(.data) *(.bss) } }\n', encoding='ascii')
+    run('ld.lld', '-T', script, obj, '-o', elf)
+    run('llvm-objcopy', '-O', 'binary', '-j', '.cave', elf, raw)
+    blob = raw.read_bytes()
+    labels = {}
+    for line in run('llvm-nm', '--defined-only', elf).splitlines():
+        fields = line.split()
+        if len(fields) == 3:
+            labels[fields[2]] = int(fields[0], 16)
+    entry = labels['vo_copy']
+    if not blob or len(blob) > 0x1000 - 0x40 or entry & 3 or \
+            not VO_CAVE + 0x40 <= entry < VO_CAVE + 0x40 + len(blob):
+        raise ValueError('portrait video cave layout')
+    rows = ['.section .rodata.fx_z63_vo_cave,"a",%progbits', '.p2align 3',
+            '.global fx_z63_vo_layout', 'fx_z63_vo_layout:',
+            f'.quad {VO_CAVE:#x},{entry:#x}',
+            f'.word {len(blob)},0', '.global fx_z63_vo_blob', 'fx_z63_vo_blob:']
+    rows += ['.byte ' + ','.join(str(x) for x in blob[i:i + 16]) for i in range(0, len(blob), 16)]
+    return rows
+
+
 THEME_DIR = 'src/platform/z63_c201/theme/theme'
 
 
@@ -770,6 +807,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         '.section .rodata.z63_wav_shutter_preimages,"a",%progbits',
         *wav_assembly_rows(wav_preimages),
         *shutter_sound_cave(out, original),
+        *video_orient_cave(out, original),
         '.section .rodata.z63_c6_preimages,"a",%progbits',
         *c6_preimages_mod.assembly_rows(c6_preimages),
         '.section .rodata.z63_c24_preimages,"a",%progbits',
@@ -803,6 +841,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         'src/platform/z63_c201/wav_shutter.c',
         'src/platform/z63_c201/theme_builtin.c',
         'src/platform/z63_c201/cleanup_builtin.c',
+        'src/platform/z63_c201/video_orient.c',
         'src/platform/z63_c201/sound_layout.c',
         'src/platform/z63_c201/item51_runtime.c',
         'src/platform/z63_c201/nlog_nr_runtime.c', 'src/platform/z63_c201/nlog_nr_routes.S',
