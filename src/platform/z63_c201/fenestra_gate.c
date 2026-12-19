@@ -380,7 +380,9 @@ static int host_state_save(void *ctx, int master_on, uint32_t enabled_mask)
     (void)ctx;
     if (fx_card_port_boot_aborted() || !fx_card_port_card_mounted())
         return Z63_GATE_ERR_STORE;
-    int32_t fd = fx_z63_journal_native_open(GATE_CFG_PATH, 0x101u, 0u);
+    /* 0x301 = write, create, truncate. 0x101 (no truncate) does not open an
+     * existing file, so once GATE.CFG existed no switch was ever saved. */
+    int32_t fd = fx_z63_journal_native_open(GATE_CFG_PATH, 0x301u, 0u);
     if (fd < 0)
         return Z63_GATE_ERR_STORE;
     GateCfgRecord rec;
