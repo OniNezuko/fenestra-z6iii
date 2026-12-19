@@ -175,6 +175,13 @@ static const z63_extension_desc_t k_catalog[Z63_FEATURE_CATALOG_COUNT] = {
         0u,
         Z63_MENU_AREA_NONE, 0u, 0, 0u, 0u, 0u,
         Z63_CATEGORY_PHOTO
+    },
+    {
+        Z63_FEATURE_THEME, "theme", "camera.display.theme",
+        "setup.display.theme", Z63_EXT_KIND_PROVIDER,
+        Z63_EXT_FLAG_UI_ROW,
+        Z63_MENU_AREA_SETUP, 690u, 140, 0x4911u, 0x4a11u, 0x4b11u,
+        Z63_CATEGORY_SYSTEM
     }
 };
 

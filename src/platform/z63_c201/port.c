@@ -10,6 +10,7 @@
 #include "r3d_ne.h"
 #include "fenestra_hooks.h"
 #include "module_api.h"
+#include "theme_builtin.h"
 #include "fenestra_memory.h"
 #include "fenestra_module_bus.h"
 #include "fenestra_native_apps.h"
@@ -62,9 +63,10 @@ FxResult fx_z63_card_port_attach(void) {
      * as fid 2; saved OFF keeps stock font). APP_READY retries if early FS fails. */
     (void)fx_z63_fenestra_gate_boot(state);
     (void)fx_z63_assets_font_boot(state);
-    /* Before modules start: the built-in shutter sound takes its two hooks
-     * first, so an old shutter.wlm on the card finds them taken and refuses. */
+    /* Before modules start. Each built-in stays off while its old module
+     * (PLUGINS\shutter.wlm, PLUGINS\theme.wlm) is on the card. */
     fx_z63_wav_shutter_prepare(state);
+    fx_z63_theme_prepare(state);
 #endif
     fx_z63_ptp_probe(state);
     /* The Loader already runs on a card worker. Keep Setup available if the

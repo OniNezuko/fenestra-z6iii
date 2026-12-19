@@ -3,6 +3,7 @@ import json
 import struct
 import zlib
 import os
+import sys
 from pathlib import Path
 
 from build_card_fenestra import (
@@ -547,6 +548,35 @@ def shutter_sound_cave(out, original):
     return rows
 
 
+THEME_DIR = 'src/platform/z63_c201/theme/theme'
+
+
+def theme_generate(out, firmware):
+    """Builds the theme handlers (tcave, tpal, tbg) at their fixed addresses
+    and writes fw_theme.h and tcave_blob.h from the stock image with the
+    theme loader's own gen.py, as its build_theme.sh does."""
+    gen = out/'theme_gen'
+    gen.mkdir(exist_ok=True)
+    src = ROOT/THEME_DIR
+    cc = ('clang', '--target=aarch64-none-elf', '-march=armv8-a')
+    run(*cc, '-c', src/'tcave.S', '-o', gen/'tcave.o')
+    run('ld.lld', '-T', src/'tcave.ld', '-e', '0', '-o', gen/'tcave.elf', gen/'tcave.o')
+    run('llvm-objcopy', '-O', 'binary', '--only-section=.cave', gen/'tcave.elf', gen/'tcave.bin')
+    run(*cc, '-c', src/'tpal.S', '-o', gen/'tpal.o')
+    run('ld.lld', '-T', src/'tpal.ld', '-e', '0', '-o', gen/'tpal.elf', gen/'tpal.o')
+    run('llvm-objcopy', '-O', 'binary', '--only-section=.pal', gen/'tpal.elf', gen/'tpal.bin')
+    run(*cc, '-c', src/'tbg.S', '-o', gen/'tbg_s.o')
+    run(*cc, '-ffreestanding', '-fno-builtin', '-fno-common', '-fno-stack-protector',
+        '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-fno-pic', '-mcmodel=small',
+        '-mgeneral-regs-only', '-fno-jump-tables', '-O2', '-ffunction-sections', '-Wall', '-Wextra',
+        '-c', src/'tbg.c', '-o', gen/'tbg_c.o')
+    run('ld.lld', '-T', src/'tbg.ld', '-e', '0', '-o', gen/'tbg.elf', gen/'tbg_s.o', gen/'tbg_c.o')
+    run('llvm-objcopy', '-O', 'binary', '--only-section=.bgc', gen/'tbg.elf', gen/'tbg.bin')
+    run(sys.executable, '-I', src/'gen.py', gen/'tcave.elf', gen/'tcave.bin', firmware, gen,
+        gen/'tpal.elf', gen/'tpal.bin', gen/'tbg.elf', gen/'tbg.bin')
+    return gen
+
+
 def item51_runtime_routes():
     words = {name: (site, before, link) for name, site, before, _target, link in ITEM51_SITES}
     routes = []
@@ -771,6 +801,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         'src/platform/z63_c201/raw_precapture_routes.S',
         'src/platform/z63_c201/wav_shutter_core.c',
         'src/platform/z63_c201/wav_shutter.c',
+        'src/platform/z63_c201/theme_builtin.c',
         'src/platform/z63_c201/sound_layout.c',
         'src/platform/z63_c201/item51_runtime.c',
         'src/platform/z63_c201/nlog_nr_runtime.c', 'src/platform/z63_c201/nlog_nr_routes.S',
@@ -822,6 +853,11 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
                  *(('FX_Z63_H265_QUALITY=1',) if h265_quality else ())),
         include_dirs=(ROOT / 'core' / 'extension_gate', ROOT / 'adapters' / 'fenestra'),
         timeout=timeout)
+    # The theme loader's core is built unchanged, with its own warnings allowed.
+    port_objects = (*port_objects, *compile_pie_sources(
+        out, 'theme', ('src/platform/z63_c201/theme_builtin_core.c',),
+        include_dirs=(theme_generate(out, firmware),), timeout=timeout,
+        cflags=('-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
     iat_source, imported_core_syms = build_port_iat_source(out, core['exports'], port_objects)
     iat_objects = compile_pie_sources(out, 'iat', (iat_source,), timeout=timeout)
     elf, pie, table = link_pie(

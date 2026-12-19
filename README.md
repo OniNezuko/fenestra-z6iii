@@ -54,6 +54,16 @@ C2.01 仍不提供 `core.hooks`；代码修改一律经 `z63.code.patch`，以�
   此前主题在开机时移动 Setup 标题会使 Fenestra 菜单无法安装。
 - 系统与调试 页在模块行增减时重建到另一缓冲区，从不改写固件正在使用的页面。
 
+**内置功能**（`c201-native-apps`：原先的独立模块改由 Port 自带，接入原生菜单）
+
+| 功能 | 菜单 | 说明 |
+| --- | --- | --- |
+| 自定义快门声 `wav_shutter` | 自定义设定 › 相机声音 › 卡内 WAV | 播放处理器来自真机验收过的 shutter.wlm；见 [docs/z63-wav-shutter.md](docs/z63-wav-shutter.md) |
+| 界面风格 `theme` | 设定菜单 › 界面风格 | 主题加载器来自 z6iii-theme-loader（MPL-2.0）；见 [docs/z63-theme.md](docs/z63-theme.md) |
+
+两者都在 系统与调试 页有开关；卡上仍有对应的旧模块（`PLUGINS\shutter.wlm`、
+`PLUGINS\theme.wlm`）时内置功能不启用，以免两者写同一批钩子。
+
 ## 验证
 
 ```sh

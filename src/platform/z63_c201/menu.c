@@ -10,6 +10,7 @@
 #include "nraw.h"
 #include "h265_quality.h"
 #include "wav_shutter.h"
+#include "theme_builtin.h"
 #include "sound_layout.h"
 #include "item51_runtime.h"
 #include "nlog_nr_runtime.h"
@@ -46,6 +47,7 @@ enum {
     VA_OPTION_PAGE = 0x700Bu,
     BL_OPTION_PAGE = 0x700Cu,
     PRORES_OPTION_PAGE = 0x7007u,
+    THEME_PAGE = 0x7012u,              /* Setup > 界面风格: the themes on the card */
     STOCK_ROWS = 50u,
     MONITOR_STOCK_ROWS = FX_Z63_MONITOR_STOCK_ROWS,
     MONITOR_BL_ROW = 29u,
@@ -114,9 +116,17 @@ enum {
     MODULE_TITLE_TEXT_END = MODULE_TITLE_TEXT_BASE + FX_Z63_MODULE_ROW_OWNERS,
     VIDEO_HELP = MODULE_TITLE_TEXT_END,
     VIDEO_HELP_END = VIDEO_HELP + 5u,
+    THEME_TITLE_TEXT = 3500u,
+    THEME_ROW_TEXT,                       /* + k: theme k (FX_Z63_THEME_MAX) */
+    THEME_ORIG_TEXT = THEME_ROW_TEXT + FX_Z63_THEME_MAX,
+    THEME_RELOAD_TEXT,
+    THEME_STATUS_TEXT,
+    THEME_TEXT_END,
     TEXT_BANK_END = 3660u,
 };
 _Static_assert(VIDEO_HELP_END <= FX_Z63_PIXEL_TEXT_BASE, "module row and video help text IDs are free");
+_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && THEME_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
+               "theme text IDs are free");
 _Static_assert(MODULE_PAGE_BASE + FX_Z63_MODULE_ROW_OWNERS <= 0x7020u, "module page IDs are free");
 _Static_assert(OG_OPT_TEXT == DESQ_OPT_TEXT + 8u, "Open Gate text IDs follow Desqueeze");
 _Static_assert(OG_OPT_TEXT + FX_Z63_ITEM51_OG_TEXT_COUNT == WAV_TITLE_TEXT,
@@ -193,6 +203,11 @@ typedef struct {
     FxNativeMenu *modules_returned, *module_returned;
     uint32_t modules_built[2], module_built[2];   /* generation + 1 of the build, 0 never */
     uint32_t module_page[2];
+    /* Setup > 界面风格, rebuilt the same way when the theme list changes. */
+    FxNativeMenu theme_menu[2];
+    FxNativeMenu *theme_returned;
+    uint32_t theme_built[2];                      /* theme generation + 1, 0 never */
+    uint16_t theme_text[FX_Z63_THEME_MAX + 2u][56];
     uintptr_t page_callbacks[5];
     uint32_t video_installed, monitor_installed, bl_installed;
     uint32_t video_feature_mask, monitor_feature_mask;
@@ -632,6 +647,7 @@ static uint32_t toggle_feature_code(FxZ63PortState *owner, uint32_t id_code) {
 
 FEATURE_TOGGLE(toggle_battery_guard, Z63_FEATURE_BATTERY_GUARD)
 FEATURE_TOGGLE(toggle_cfgmenu, Z63_FEATURE_CFGMENU)
+FEATURE_TOGGLE(toggle_theme, Z63_FEATURE_THEME)
 FEATURE_TOGGLE(toggle_compose, Z63_FEATURE_COMPOSE)
 FEATURE_TOGGLE(toggle_false_color, Z63_FEATURE_FALSE_COLOR)
 FEATURE_TOGGLE(toggle_gyro_gcsv, Z63_FEATURE_GYRO_GCSV)
@@ -747,6 +763,7 @@ static uintptr_t feature_toggle_action(uint32_t id_code) {
     case Z63_FEATURE_AF_SUBJECT_OVERLAY: return (uintptr_t)toggle_af_overlay;
     case Z63_FEATURE_PIXEL_SHIFT: return (uintptr_t)toggle_pixel_shift;
     case Z63_FEATURE_PHOTO_TOOLS: return (uintptr_t)toggle_photo_tools;
+    case Z63_FEATURE_THEME: return (uintptr_t)toggle_theme;
     default: return 0u;
     }
 }
@@ -843,9 +860,12 @@ static void sync_setup_rows(FxZ63Menu *state) {
         state->rows[row_idx].word[0] = slot->dense_text_id;
         state->rows[row_idx].word[2] = 65535u;
         state->rows[row_idx].word[6] = slot->desc.row_id;
+        /* 界面风格 opens its own page; other rows act in place. */
+        int theme = slot->desc.id_code == Z63_FEATURE_THEME;
         if (fx_native_menu_link(state->ext_events[i], state->navigation,
                                 state->nav_terminal, state->select_events,
-                                (uintptr_t)ext_row_select, SETUP_PAGE) == FX_OK) {
+                                theme ? (uintptr_t)handled : (uintptr_t)ext_row_select,
+                                theme ? THEME_PAGE : SETUP_PAGE) == FX_OK) {
             state->events[row_idx] = (uintptr_t)state->ext_events[i];
             slot->setup_bound = 1u;
         }
@@ -1065,6 +1085,65 @@ static FxNativePage *modules_page_lookup(FxZ63Menu *state, uint32_t page) {
     state->module_built[b] = generation;
     state->module_returned = &state->module_menu[b];
     return &state->module_menu[b].page;
+}
+
+/* Setup > 界面风格: one row per theme, the original look, read the folder
+ * again, the status, Back. A choice goes to the theme worker (it applies
+ * and saves it) and returns to Setup; the page shows the result when it is
+ * opened again. */
+#define THEME_PICK(k) \
+    static uint32_t theme_pick_##k(void *context) { \
+        (void)context; fx_z63_theme_request(k##u); return 1u; \
+    }
+THEME_PICK(0) THEME_PICK(1) THEME_PICK(2) THEME_PICK(3) THEME_PICK(4) THEME_PICK(5)
+THEME_PICK(6) THEME_PICK(7) THEME_PICK(8) THEME_PICK(9) THEME_PICK(10) THEME_PICK(11)
+THEME_PICK(12) THEME_PICK(13) THEME_PICK(14) THEME_PICK(15)
+static const uintptr_t theme_picks[FX_Z63_THEME_MAX] = {
+    (uintptr_t)theme_pick_0, (uintptr_t)theme_pick_1, (uintptr_t)theme_pick_2, (uintptr_t)theme_pick_3,
+    (uintptr_t)theme_pick_4, (uintptr_t)theme_pick_5, (uintptr_t)theme_pick_6, (uintptr_t)theme_pick_7,
+    (uintptr_t)theme_pick_8, (uintptr_t)theme_pick_9, (uintptr_t)theme_pick_10, (uintptr_t)theme_pick_11,
+    (uintptr_t)theme_pick_12, (uintptr_t)theme_pick_13, (uintptr_t)theme_pick_14, (uintptr_t)theme_pick_15,
+};
+_Static_assert(FX_Z63_THEME_MAX == 16u, "one action per theme row");
+static uint32_t theme_pick_original(void *context) {
+    (void)context;
+    fx_z63_theme_request(fx_z63_theme_count());
+    return 1u;
+}
+static uint32_t theme_reload(void *context) {
+    (void)context;
+    fx_z63_theme_request(FX_Z63_THEME_RELOAD);
+    return 1u;
+}
+
+static int build_theme_menu(FxZ63Menu *state, FxNativeMenu *menu) {
+    FxNativeEntry entries[FX_Z63_THEME_MAX + 4u];
+    uint32_t count = 0u, n = fx_z63_theme_count();
+    for (uint32_t k = 0u; k < n && k < FX_Z63_THEME_MAX; ++k)
+        entries[count++] = (FxNativeEntry){THEME_ROW_TEXT + k, 0x7f00u + k, 0u, 0u, theme_picks[k], SETUP_PAGE};
+    entries[count++] = (FxNativeEntry){THEME_ORIG_TEXT, 0x7f10u, 0u, 0u, (uintptr_t)theme_pick_original, SETUP_PAGE};
+    entries[count++] = (FxNativeEntry){THEME_RELOAD_TEXT, 0x7f11u, 0u, 0u, (uintptr_t)theme_reload, SETUP_PAGE};
+    entries[count++] = (FxNativeEntry){THEME_STATUS_TEXT, 0x7f12u, 0u, 0u, (uintptr_t)handled, THEME_PAGE};
+    entries[count++] = (FxNativeEntry){BACK_TEXT, 0x7f13u, 0u, 0u, (uintptr_t)handled, SETUP_PAGE};
+    memset(menu, 0, sizeof(*menu));
+    return build_entries(state, menu, THEME_PAGE, THEME_TITLE_TEXT, entries, count, SETUP_PAGE);
+}
+
+static FxNativePage *theme_page_lookup(FxZ63Menu *state) {
+    uint32_t generation = fx_z63_theme_generation() + 1u;
+    if (!generation) generation = 1u;
+    for (uint32_t b = 0u; b < 2u; ++b)
+        if (state->theme_built[b] == generation) {
+            state->theme_returned = &state->theme_menu[b];
+            return &state->theme_menu[b].page;
+        }
+    uint32_t b = state->theme_returned == &state->theme_menu[0] ? 1u : 0u;
+    state->theme_built[b] = 0u;
+    if (!build_theme_menu(state, &state->theme_menu[b]))
+        return state->theme_returned ? &state->theme_returned->page : 0;
+    state->theme_built[b] = generation;
+    state->theme_returned = &state->theme_menu[b];
+    return &state->theme_menu[b].page;
 }
 
 static int modules_page(uint32_t page) {
@@ -1821,6 +1900,7 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
          page == DESQ_OPTION_PAGE || page == VIDEO_FILE || page == VIDEO_TONE ||
          page == NLONR_OPTION_PAGE || page == VA_OPTION_PAGE ||
          page == BL_OPTION_PAGE || page == FRAME_PAGE_ID || modules_page(page) ||
+         page == THEME_PAGE ||
          page == FX_Z63_AI_MODEL_PAGE ||
          page == FX_Z63_AF_OVERLAY_PAGE ||
          page == FX_Z63_PIXEL_RETOUCH_PAGE || page == FX_Z63_PIXEL_PAGE ||
@@ -1844,6 +1924,8 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
             FxNativePage *built = modules_page_lookup(state, page);
             if (built) return built;
         }
+        if (page == THEME_PAGE && fx_z63_theme_allowed(state->owner))
+            return theme_page_lookup(state);
         if (page == SYSTEM_CATEGORY_PAGE) {
             /* Module rows came or went since the last build. */
             refresh_system_menu(state);
@@ -2003,10 +2085,51 @@ static const uint16_t *ext_feature_label(uint32_t id_code, uint32_t li) {
         [Z63_FEATURE_DEBUG_BRIDGE]    = {u"调试桥",         u"偵錯橋"},
         [Z63_FEATURE_PIXEL_SHIFT]     = {u"像素位移合成",   u"像素位移合成"},
         [Z63_FEATURE_PHOTO_TOOLS]     = {u"照片工具扩展",   u"相片工具擴展"},
+        [Z63_FEATURE_THEME]           = {u"界面风格",       u"介面風格"},
     };
     if (id_code >= 1u && id_code < 32u && labels[id_code][li][0])
         return labels[id_code][li];
     return u"扩展功能";
+}
+
+static uint16_t *theme_ascii(uint16_t *o, uint16_t *end, const char *s) {
+    while (s && *s && o < end) *o++ = (uint16_t)(uint8_t)*s++;
+    return o;
+}
+static uint16_t *theme_wide(uint16_t *o, uint16_t *end, const uint16_t *s) {
+    while (s && *s && o < end) *o++ = *s++;
+    return o;
+}
+
+static const uint16_t *theme_text(FxZ63Menu *state, uint32_t id, uint32_t li) {
+    if (id == THEME_TITLE_TEXT) return li ? u"介面風格" : u"界面风格";
+    if (id == THEME_RELOAD_TEXT) return li ? u"重新讀取 THEMES 資料夾" : u"重新读取 THEMES 文件夹";
+    int32_t now = fx_z63_theme_current();
+    uint32_t n = fx_z63_theme_count();
+    uint32_t slot = id == THEME_STATUS_TEXT ? FX_Z63_THEME_MAX + 1u
+                  : id == THEME_ORIG_TEXT ? FX_Z63_THEME_MAX : id - THEME_ROW_TEXT;
+    uint16_t *buf = state->theme_text[slot], *o = buf, *end = buf + 55;
+    if (id == THEME_STATUS_TEXT) {
+        static const uint16_t *const said[2][6] = {
+            {u"状态: 未启动", u"状态: 等待相机界面", u"状态: 读取中", u"状态: 应用中...", u"状态: 已应用", u"失败: "},
+            {u"狀態: 未啟動", u"狀態: 等待相機介面", u"狀態: 讀取中", u"狀態: 套用中...", u"狀態: 已套用", u"失敗: "},
+        };
+        uint32_t st = fx_z63_theme_state();
+        o = theme_wide(o, end, said[li][st <= FX_Z63_THEME_FAILED ? st : 0u]);
+        const char *detail = fx_z63_theme_detail();
+        if ((st == FX_Z63_THEME_APPLIED || st == FX_Z63_THEME_FAILED) && detail && detail[0]) {
+            if (st == FX_Z63_THEME_APPLIED) o = theme_wide(o, end, u", ");
+            o = theme_ascii(o, end, detail);
+        }
+    } else {
+        int on = id == THEME_ORIG_TEXT ? now >= 0 && (uint32_t)now == n
+                                       : now >= 0 && (uint32_t)now == slot;
+        o = theme_wide(o, end, on ? u"> " : u"   ");
+        if (id == THEME_ORIG_TEXT) o = theme_wide(o, end, li ? u"原廠外觀" : u"原厂外观");
+        else o = theme_ascii(o, end, fx_z63_theme_name(slot));
+    }
+    *o = 0;
+    return buf;
 }
 
 void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint32_t *bytes) {
@@ -2283,6 +2406,13 @@ void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint3
         *bytes = length * (uint32_t)sizeof(uint16_t);
         return;
     }
+    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)THEME_TEXT_END) {
+        *text = theme_text(state, (uint32_t)id, language == 9 ? 1u : 0u);
+        uint32_t length = 0u;
+        while ((*text)[length]) ++length;
+        *bytes = length * (uint32_t)sizeof(uint16_t);
+        return;
+    }
     if (id >= (int32_t)FENESTRA_TEXT && id < (int32_t)VIDEO_HELP_END && state) {
         uint32_t li = language == 9 ? 1u : 0u;
         if (id >= (int32_t)FX_Z63_AF_OVERLAY_TEXT_BASE &&
@@ -2543,7 +2673,9 @@ uint64_t fx_z63_menu_navigate(uint32_t page) {
     if (state && state->sound_installed &&
         fx_z63_wav_shutter_allowed(state->owner) && page == WAV_OPTION_PAGE)
         return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
-    if (custom_option_page(page) || page == FX_Z63_PHOTO_SDR_PAGE ||
+    if (state && page == THEME_PAGE && fx_z63_theme_allowed(state->owner))
+        return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
+    if (custom_option_page(page) || page == FX_Z63_PHOTO_SDR_PAGE || page == THEME_PAGE ||
         page == WAV_OPTION_PAGE ||
         page == FX_Z63_AI_MODEL_PAGE || page == FX_Z63_AF_OVERLAY_PAGE ||
         page == FX_Z63_PIXEL_PAGE || page == FX_Z63_PIXEL_FRAMES_PAGE ||
