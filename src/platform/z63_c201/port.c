@@ -14,6 +14,7 @@
 #include "cleanup_builtin.h"
 #include "video_orient.h"
 #include "guide_builtin.h"
+#include "psmerge_builtin.h"
 #include "fenestra_memory.h"
 #include "fenestra_module_bus.h"
 #include "fenestra_native_apps.h"
@@ -73,6 +74,7 @@ FxResult fx_z63_card_port_attach(void) {
     fx_z63_cleanup_prepare(state);
     fx_z63_video_orient_prepare(state);
     fx_z63_guide_prepare(state);
+    fx_z63_psmerge_prepare(state);
 #endif
     fx_z63_ptp_probe(state);
     /* The Loader already runs on a card worker. Keep Setup available if the

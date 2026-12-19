@@ -18,6 +18,8 @@ Separately licensed files in this tree:
   z8videoorientation): GPL-3.0-or-later, as its SPDX line states.
 - src/platform/z63_c201/guide/ (from guide.wlm): GPL-3.0-or-later, as its
   headers state.
+- src/platform/z63_c201/psmerge/ (from psmerge.wlm; engine from z8pixelshift,
+  NikonFirmwarePatch) and psmerge_builtin.c/.h: GPL-3.0-or-later.
 
 No rights to Nikon or RED firmware, trademarks, or third-party materials are
 granted by this project.

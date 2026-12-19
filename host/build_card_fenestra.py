@@ -223,7 +223,8 @@ def extract_pie_image(elf_path: Path, table: dict) -> dict:
     )
 
 
-def compile_pie_sources(out, name, sources, *, defines=(), include_dirs=(), timeout=180, cflags=()):
+def compile_pie_sources(out, name, sources, *, defines=(), include_dirs=(), timeout=180, cflags=(),
+                        general_regs=True):
     extra_inc = [item for inc in include_dirs for item in ('-I', inc)]
     inputs = []
     for i, source in enumerate(sources):
@@ -235,7 +236,8 @@ def compile_pie_sources(out, name, sources, *, defines=(), include_dirs=(), time
             args = [
                 '-std=c11', *opt_flags, '-fpie', '-fvisibility=hidden',
                 '-Wall', '-Wextra', '-Werror', '-Wconversion', '-Wshadow',
-                '-DFX_FREESTANDING=1', '-ffreestanding', '-fno-builtin', '-mgeneral-regs-only',
+                '-DFX_FREESTANDING=1', '-ffreestanding', '-fno-builtin',
+                *(['-mgeneral-regs-only'] if general_regs else []),
                 '-mstrict-align', '-fno-stack-protector', '-fno-unwind-tables',
                 '-fno-asynchronous-unwind-tables', '-ffunction-sections', '-fdata-sections',
             ]

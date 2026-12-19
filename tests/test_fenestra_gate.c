@@ -436,7 +436,7 @@ static void test_catalog(void)
         if (strcmp(catalog[i].id, "pixel_shift_merge") == 0) {
             assert(catalog[i].id_code == Z63_FEATURE_PIXEL_SHIFT);
             assert((catalog[i].flags & Z63_EXT_FLAG_UI_ROW) == 0u);
-            assert((catalog[i].flags & Z63_EXT_FLAG_HIDDEN) != 0u);
+            assert((catalog[i].flags & Z63_EXT_FLAG_HIDDEN) == 0u);
             assert(strcmp(catalog[i].provider, "camera.photo.pixel_shift") == 0);
             pixel_shift = 1;
         }
@@ -445,7 +445,7 @@ static void test_catalog(void)
     static const char *const hidden_ids[] = {
         "battery_guard", "cfgmenu", "compose", "false_color", "gyro_gcsv",
         "paired_hdr", "photo_presets", "r3d_ne", "raw_quality", "video_color_lut",
-        "af_subject_overlay", "pixel_shift_merge"
+        "af_subject_overlay"
     };
     for (size_t k = 0u; k < sizeof(hidden_ids) / sizeof(hidden_ids[0]); ++k) {
         int found = 0;
@@ -461,7 +461,8 @@ static void test_catalog(void)
         "h265_quality", "ai_model_switch", "nraw_tier", "prores_ctrl",
         "zh_font", "raw_precapture", "item51.nlog_nr", "item51.log_type",
         "item51.view_assist", "desqueeze", "debug_bridge", "photo_tools",
-        "wav_shutter", "theme", "card_cleanup", "video_orient", "handheld_guide"
+        "wav_shutter", "theme", "card_cleanup", "video_orient", "handheld_guide",
+        "pixel_shift_merge"
     };
     for (size_t k = 0u; k < sizeof(visible_ids) / sizeof(visible_ids[0]); ++k) {
         int found = 0;
@@ -473,8 +474,8 @@ static void test_catalog(void)
         }
         assert(found);
     }
-    assert(catalog_mask(0) == UINT32_C(0x1f3fc4e0));  /* + theme (25), card_cleanup (26), video_orient (27), handheld_guide (28) */
-    assert(catalog_mask(1) == UINT32_C(0xc03b1f));
+    assert(catalog_mask(0) == UINT32_C(0x1fbfc4e0));  /* + pixel_shift_merge (23), theme (25), card_cleanup (26), video_orient (27), handheld_guide (28) */
+    assert(catalog_mask(1) == UINT32_C(0x403b1f));
     printf("PASS catalog: stable IDs, hidden shells and confirmed menu entries\n");
 }
 

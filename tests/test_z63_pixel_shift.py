@@ -21,6 +21,7 @@ class PixelShiftTests(unittest.TestCase):
                 "src/platform/z63_c201/pixel_shift.c",
                 "src/platform/z63_c201/pixel_shift_file.c",
                 "src/platform/z63_c201/pixel_shift_menu.c",
+                "src/platform/z63_c201/psmerge_builtin.c",
                 "src/platform/z63_c201/item51.c",
                 "src/native_menu.c",
                 "tests/z63_pixel_shift_fixture.c",

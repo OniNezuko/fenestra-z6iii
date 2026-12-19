@@ -165,7 +165,7 @@ static const z63_extension_desc_t k_catalog[Z63_FEATURE_CATALOG_COUNT] = {
     {
         Z63_FEATURE_PIXEL_SHIFT, "pixel_shift_merge", "camera.photo.pixel_shift",
         "photo.retouch.pixel_shift_merge", Z63_EXT_KIND_PROVIDER,
-        Z63_EXT_FLAG_HIDDEN,
+        0u,                                /* real backend: psmerge_builtin.c */
         Z63_MENU_AREA_PHOTO, 0u, 40, 0x4910u, 0x4a10u, 0x4b10u,
         Z63_CATEGORY_PHOTO
     },

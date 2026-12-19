@@ -1,5 +1,6 @@
 #include "pixel_shift_menu.h"
 #include "pixel_shift.h"
+#include "psmerge_builtin.h"
 #include "port.h"
 #include "fenestra_memory.h"
 #include "../../card_boot_native.h"
@@ -63,6 +64,21 @@ static uint32_t run_merge(void *context)
     FxZ63PortState *port = fx_z63_port_state();
     if (port)
         (void)fx_z63_pixel_shift_run_selected(port);
+    return 1u;
+}
+
+/* The built-in merge engine: start (or, while one runs, cancel) a job. */
+static uint32_t psm_newest(void *context)
+{
+    (void)context;
+    fx_z63_psmerge_press(0u, 1500u);
+    return 1u;
+}
+
+static uint32_t psm_all(void *context)
+{
+    (void)context;
+    fx_z63_psmerge_press(1u, 1500u);
     return 1u;
 }
 
@@ -227,6 +243,10 @@ static int build_pages(FxZ63PixelShiftMenu *menu)
         PIXEL_STAY, PIXEL_BACK_HISTORY
     };
     const FxNativeEntry group_entries[] = {
+        { FX_Z63_PIXEL_TEXT_PSM_NEWEST, FX_Z63_PIXEL_GROUP_ROW_BASE + 6u, 0u, 0u,
+          (uintptr_t)psm_newest, FX_Z63_PIXEL_PAGE },
+        { FX_Z63_PIXEL_TEXT_PSM_ALL, FX_Z63_PIXEL_GROUP_ROW_BASE + 7u, 0u, 0u,
+          (uintptr_t)psm_all, FX_Z63_PIXEL_PAGE },
         { FX_Z63_PIXEL_TEXT_SIZE, FX_Z63_PIXEL_GROUP_ROW_BASE + 0u, 0u, 0u,
           (uintptr_t)cycle_size, FX_Z63_PIXEL_PAGE },
         { FX_Z63_PIXEL_TEXT_SELECT, FX_Z63_PIXEL_GROUP_ROW_BASE + 1u, 0u, 0u,
@@ -255,10 +275,12 @@ static int build_pages(FxZ63PixelShiftMenu *menu)
     frame_entries[FX_Z63_PIXEL_MAX_FRAMES].value = 0u;
     frame_entries[FX_Z63_PIXEL_MAX_FRAMES].action = (uintptr_t)handled;
     frame_entries[FX_Z63_PIXEL_MAX_FRAMES].next = PIXEL_BACK_HISTORY;
+    /* Without the built-in engine (psmerge.wlm on the card) the page keeps its own rows only. */
+    uint32_t skip = fx_z63_psmerge_available() ? 0u : 2u;
     if (fx_native_menu_build(&menu->group, &profile, FX_Z63_PIXEL_PAGE,
                              FX_Z63_PIXEL_TEXT_TITLE,
-                             group_entries,
-                             (uint32_t)(sizeof(group_entries) / sizeof(group_entries[0])),
+                             group_entries + skip,
+                             (uint32_t)(sizeof(group_entries) / sizeof(group_entries[0])) - skip,
                              callbacks) != FX_OK ||
         fx_native_menu_build(&menu->frames, &profile, FX_Z63_PIXEL_FRAMES_PAGE,
                              FX_Z63_PIXEL_TEXT_TITLE, frame_entries,

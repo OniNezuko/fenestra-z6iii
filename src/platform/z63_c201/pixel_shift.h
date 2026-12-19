@@ -10,6 +10,7 @@ struct FxZ63PortState;
 #define FX_Z63_PIXEL_MAX_FRAMES 32u
 #define FX_Z63_PIXEL_PATH_BYTES 128u
 #define FX_Z63_PIXEL_BINDING "camera.photo.pixel_shift"
+#define FX_Z63_PIXEL_FEATURE_ID "pixel_shift_merge"   /* what the gate matches */
 
 enum {
     FX_Z63_PIXEL_TEXT_BASE = 3600u,
@@ -22,6 +23,8 @@ enum {
     FX_Z63_PIXEL_TEXT_STATUS,
     FX_Z63_PIXEL_TEXT_BACK,
     FX_Z63_PIXEL_TEXT_EMPTY,
+    FX_Z63_PIXEL_TEXT_PSM_NEWEST,      /* built-in psmerge engine rows */
+    FX_Z63_PIXEL_TEXT_PSM_ALL,
     FX_Z63_PIXEL_TEXT_FRAME_BASE = FX_Z63_PIXEL_TEXT_BASE + 16u,
     FX_Z63_PIXEL_TEXT_END = FX_Z63_PIXEL_TEXT_FRAME_BASE + FX_Z63_PIXEL_MAX_FRAMES
 };

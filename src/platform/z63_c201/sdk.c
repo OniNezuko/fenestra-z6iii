@@ -207,6 +207,20 @@ static uint32_t read_file(int32_t fd, void *data, uint32_t bytes, uint32_t *actu
 
 static uint32_t close_file(int32_t fd) { return fx_card_boot_close(0, fd); }
 
+/* The same card functions, with the same path rules, for the Port's built-in
+ * features that came from modules (psmerge_builtin.c). */
+int32_t fx_z63_card_open(const char *path, uint32_t flags);
+uint32_t fx_z63_card_read(int32_t fd, void *data, uint32_t bytes, uint32_t *actual);
+uint32_t fx_z63_card_close(int32_t fd);
+uint32_t fx_z63_card_remove(const char *path);
+int32_t fx_z63_card_open(const char *path, uint32_t flags) { return open_read(path, flags, 0u); }
+uint32_t fx_z63_card_read(int32_t fd, void *data, uint32_t bytes, uint32_t *actual)
+{
+    return read_file(fd, data, bytes, actual);
+}
+uint32_t fx_z63_card_close(int32_t fd) { return close_file(fd); }
+uint32_t fx_z63_card_remove(const char *path) { return remove_file(path); }
+
 static FxResult card_files(void *context, uint32_t op, const FxNamedBinding *binding, FxPlatformOwner *owner,
                            uint64_t token, uint64_t *cookie, const FxServiceRequest *q, FxServiceReply *a) {
     if (op != FX_RESOURCE_CALL)

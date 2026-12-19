@@ -1,4 +1,5 @@
 #include "pixel_shift.h"
+#include "psmerge_builtin.h"
 #include "fenestra_gate.h"
 #include "item51.h"
 #include "port.h"
@@ -57,7 +58,7 @@ int fx_z63_pixel_shift_allowed(const FxZ63PortState *port)
 {
     if (!port || !fx_z63_item51_master(&port->item51))
         return 0;
-    return fx_z63_fenestra_feature_allowed(port, FX_Z63_PIXEL_BINDING);
+    return fx_z63_fenestra_feature_allowed(port, FX_Z63_PIXEL_FEATURE_ID);
 }
 
 void fx_z63_pixel_shift_reset(FxZ63PortState *port)
@@ -551,9 +552,22 @@ int fx_z63_pixel_shift_text(FxZ63PortState *port, int32_t language,
     case FX_Z63_PIXEL_TEXT_MERGE:
         out = merge[li];
         break;
+    case FX_Z63_PIXEL_TEXT_PSM_NEWEST:
+        out = fx_z63_psmerge_running() ? (li ? u"合成中, 按 OK 取消" : u"合成中, 按 OK 取消")
+                                       : (li ? u"合成最新一組" : u"合成最新一组");
+        break;
+    case FX_Z63_PIXEL_TEXT_PSM_ALL:
+        out = fx_z63_psmerge_running() ? (li ? u"合成中, 按 OK 取消" : u"合成中, 按 OK 取消")
+                                       : (li ? u"合成全部未合成的組" : u"合成全部未合成的组");
+        break;
     case FX_Z63_PIXEL_TEXT_STATUS: {
         buffer = state->status_text;
         cap = (uint32_t)(sizeof(state->status_text) / sizeof(state->status_text[0]));
+        /* the built-in merge engine's own line (progress, result) once it has one */
+        if (fx_z63_psmerge_status(buffer, cap)) {
+            out = buffer;
+            break;
+        }
         uint32_t merge_state = atomic_load_explicit(&state->merge_state, memory_order_acquire);
         if (merge_state == FX_Z63_PIXEL_MERGE_DONE)
             pos = append_u16(buffer, cap, 0u, li ? u"狀態: 合成完成" : u"状态: 合成完成");

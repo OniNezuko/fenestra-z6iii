@@ -63,9 +63,10 @@ C2.01 仍不提供 `core.hooks`；代码修改一律经 `z63.code.patch`，以�
 | 清理存储卡 `card_cleanup` | 设定菜单 › 清理存储卡 | 来自真机验收过的 cleanup.wlm；见 [docs/z63-card-cleanup.md](docs/z63-card-cleanup.md) |
 | 竖拍视频 `video_orient` | 视频拍摄菜单 › 竖拍视频 | 来自真机验收过的 vorient.wlm；见 [docs/z63-video-orient.md](docs/z63-video-orient.md) |
 | 手持引导 `handheld_guide` | 设定菜单 › 手持引导 | 来自真机验收过的 guide.wlm；见 [docs/z63-handheld-guide.md](docs/z63-handheld-guide.md) |
+| 像素位移合成 `pixel_shift_merge` | 回放 i 菜单 › 润饰 › 像素变化合成 | 引擎来自 psmerge.wlm（输出与之逐字节相同）；见 [docs/z63-psmerge.md](docs/z63-psmerge.md) |
 
-每项都在 系统与调试 页有开关。快门声、界面风格、竖拍视频与手持引导在卡上仍有对应的旧模块（`PLUGINS\shutter.wlm`、
-`PLUGINS\theme.wlm`、`PLUGINS\vorient.wlm`、`PLUGINS\guide.wlm`）时不启用，以免两者写同一批钩子。`GATE.CFG` 改为 v3 记录，
+每项都在 Fenestra 的 照片功能 / 视频功能 / 系统与调试 页有开关。快门声、界面风格、竖拍视频、手持引导与像素位移合成在卡上仍有对应的旧模块（`PLUGINS\shutter.wlm`、
+`PLUGINS\theme.wlm`、`PLUGINS\vorient.wlm`、`PLUGINS\guide.wlm`、`PLUGINS\psmerge.wlm`）时不启用，以免两者写同一批钩子。`GATE.CFG` 改为 v3 记录，
 旧卡上新增的功能默认开启（见 [docs/z63-card-cleanup.md](docs/z63-card-cleanup.md)）。
 
 ## 验证

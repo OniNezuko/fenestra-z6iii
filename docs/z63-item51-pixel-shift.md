@@ -1,5 +1,8 @@
 # Item 51 C2-4：机内像素位移组浏览与 `.NEFX` 合成基础链路
 
+> 2026-12-19 更新：“合成”现在由内置的 psmerge 引擎完成，输出 NX Studio 可打开的 `.NEFX`，
+> 功能也不再隐藏；见 [z63-psmerge.md](z63-psmerge.md)。下文描述的是原来的 `FNX1` 基础链路。
+
 ## 结论
 
 本批次在 C2.01 原版 `<stock-image.bin>` 上独立反汇编并固定了“润饰 > 像素变化合成”的原生落点、四组像素位移设置键与 `0x040E0009` 完成事件。功能接入 Fenestra 总开关和 `extension_gate`（`camera.photo.pixel_shift`），总开关/功能关闭时直接返回原厂润饰页和原厂模型，不发布自定义行。
