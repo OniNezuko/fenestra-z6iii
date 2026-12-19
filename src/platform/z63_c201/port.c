@@ -11,6 +11,7 @@
 #include "fenestra_hooks.h"
 #include "module_api.h"
 #include "theme_builtin.h"
+#include "cleanup_builtin.h"
 #include "fenestra_memory.h"
 #include "fenestra_module_bus.h"
 #include "fenestra_native_apps.h"
@@ -67,6 +68,7 @@ FxResult fx_z63_card_port_attach(void) {
      * (PLUGINS\shutter.wlm, PLUGINS\theme.wlm) is on the card. */
     fx_z63_wav_shutter_prepare(state);
     fx_z63_theme_prepare(state);
+    fx_z63_cleanup_prepare(state);
 #endif
     fx_z63_ptp_probe(state);
     /* The Loader already runs on a card worker. Keep Setup available if the

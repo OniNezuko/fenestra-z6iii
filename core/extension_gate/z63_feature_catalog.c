@@ -182,6 +182,13 @@ static const z63_extension_desc_t k_catalog[Z63_FEATURE_CATALOG_COUNT] = {
         Z63_EXT_FLAG_UI_ROW,
         Z63_MENU_AREA_SETUP, 690u, 140, 0x4911u, 0x4a11u, 0x4b11u,
         Z63_CATEGORY_SYSTEM
+    },
+    {
+        Z63_FEATURE_CARD_CLEANUP, "card_cleanup", "camera.card.cleanup",
+        "setup.card.cleanup", Z63_EXT_KIND_PROVIDER,
+        Z63_EXT_FLAG_UI_ROW,
+        Z63_MENU_AREA_SETUP, 690u, 135, 0x4912u, 0x4a12u, 0x4b12u,
+        Z63_CATEGORY_SYSTEM
     }
 };
 

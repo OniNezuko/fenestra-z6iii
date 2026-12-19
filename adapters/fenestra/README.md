@@ -42,7 +42,7 @@ Port 每次执行 `feature_arm`、Provider 请求或菜单事件前，应从 `z6
 1. 在 Port 状态中嵌入 `z63_fenestra_adapter_t`，传入现有 `z63_font_ops` 和 `A:\FENESTRA\FONTS\ZH_CN.HIF`。
 2. 在 `z63_fenestra_host_t` 中实现：`feature_arm/rollback/reset`、原生行 `menu_register/show/unregister/event`、菜单库 `state_load/save`。`menu_register` 接收目录中的语义位置与稳定 ID，映射到已校验的原生 descriptor 复制页。
 3. 启动时调用 `z63_fenestra_adapter_init()` 与 `z63_fenestra_adapter_boot()`。首次无保存值默认总开关开，从而自动启用 MiSans；保存值关闭时保持原厂且不加载字库；字库缺失或格式错误只记录到 `font_last_result`/`failed_arm_mask`，不阻断菜单启动。
-4. Fenestra 主页绑定总开关、总状态、四个分类入口、恢复默认与返回；分类页逐项绑定 `z63_fenestra_adapter_set_feature()`。`GATE.CFG` 以 `FXGT2` 记录总开关和 32 位单功能掩码，兼容读取原 `FXGT1` 并按全开迁移。
+4. Fenestra 主页绑定总开关、总状态、四个分类入口、恢复默认与返回；分类页逐项绑定 `z63_fenestra_adapter_set_feature()`。`GATE.CFG` 以 `FXGT3` 记录总开关、32 位单功能掩码和保存时已知的功能掩码（之后新增的功能按默认开启），兼容读取 `FXGT2`（视为已知前 25 项）与原 `FXGT1`（按全开迁移）。C2.01 Port 的读写在 `src/platform/z63_c201/fenestra_gate.c`。
 5. 原生扩展行事件必须进入 `z63_fenestra_adapter_dispatch()`；直接 Provider 路由先检查 `z63_fenestra_adapter_feature_allowed()`。总开关关闭时禁止任何扩展 Provider 写入。
 6. 恢复原厂按“撤下全部扩展行 → 反序回滚全部 Provider/字体/覆盖 → 显式 reset 保存配置 → 保存总开关关”执行；单点失败不回滚已成功的其他项。
 

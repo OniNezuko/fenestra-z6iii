@@ -11,6 +11,7 @@
 #include "h265_quality.h"
 #include "wav_shutter.h"
 #include "theme_builtin.h"
+#include "cleanup_builtin.h"
 #include "sound_layout.h"
 #include "item51_runtime.h"
 #include "nlog_nr_runtime.h"
@@ -48,6 +49,7 @@ enum {
     BL_OPTION_PAGE = 0x700Cu,
     PRORES_OPTION_PAGE = 0x7007u,
     THEME_PAGE = 0x7012u,              /* Setup > 界面风格: the themes on the card */
+    CLEANUP_PAGE = 0x7013u,            /* Setup > 清理存储卡 */
     STOCK_ROWS = 50u,
     MONITOR_STOCK_ROWS = FX_Z63_MONITOR_STOCK_ROWS,
     MONITOR_BL_ROW = 29u,
@@ -122,10 +124,16 @@ enum {
     THEME_RELOAD_TEXT,
     THEME_STATUS_TEXT,
     THEME_TEXT_END,
+    CLEANUP_TITLE_TEXT = THEME_TEXT_END,
+    CLEANUP_TARGET_TEXT,
+    CLEANUP_COUNT_TEXT,
+    CLEANUP_DELETE_TEXT,
+    CLEANUP_KEEP_TEXT,
+    CLEANUP_TEXT_END,
     TEXT_BANK_END = 3660u,
 };
 _Static_assert(VIDEO_HELP_END <= FX_Z63_PIXEL_TEXT_BASE, "module row and video help text IDs are free");
-_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && THEME_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
+_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && CLEANUP_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
                "theme text IDs are free");
 _Static_assert(MODULE_PAGE_BASE + FX_Z63_MODULE_ROW_OWNERS <= 0x7020u, "module page IDs are free");
 _Static_assert(OG_OPT_TEXT == DESQ_OPT_TEXT + 8u, "Open Gate text IDs follow Desqueeze");
@@ -208,6 +216,10 @@ typedef struct {
     FxNativeMenu *theme_returned;
     uint32_t theme_built[2];                      /* theme generation + 1, 0 never */
     uint16_t theme_text[FX_Z63_THEME_MAX + 2u][56];
+    /* Setup > 清理存储卡: fixed rows, built once; the texts follow the worker. */
+    FxNativeMenu cleanup_menu;
+    uint32_t cleanup_built;
+    uint16_t cleanup_text[3][56];
     uintptr_t page_callbacks[5];
     uint32_t video_installed, monitor_installed, bl_installed;
     uint32_t video_feature_mask, monitor_feature_mask;
@@ -648,6 +660,7 @@ static uint32_t toggle_feature_code(FxZ63PortState *owner, uint32_t id_code) {
 FEATURE_TOGGLE(toggle_battery_guard, Z63_FEATURE_BATTERY_GUARD)
 FEATURE_TOGGLE(toggle_cfgmenu, Z63_FEATURE_CFGMENU)
 FEATURE_TOGGLE(toggle_theme, Z63_FEATURE_THEME)
+FEATURE_TOGGLE(toggle_card_cleanup, Z63_FEATURE_CARD_CLEANUP)
 FEATURE_TOGGLE(toggle_compose, Z63_FEATURE_COMPOSE)
 FEATURE_TOGGLE(toggle_false_color, Z63_FEATURE_FALSE_COLOR)
 FEATURE_TOGGLE(toggle_gyro_gcsv, Z63_FEATURE_GYRO_GCSV)
@@ -764,6 +777,7 @@ static uintptr_t feature_toggle_action(uint32_t id_code) {
     case Z63_FEATURE_PIXEL_SHIFT: return (uintptr_t)toggle_pixel_shift;
     case Z63_FEATURE_PHOTO_TOOLS: return (uintptr_t)toggle_photo_tools;
     case Z63_FEATURE_THEME: return (uintptr_t)toggle_theme;
+    case Z63_FEATURE_CARD_CLEANUP: return (uintptr_t)toggle_card_cleanup;
     default: return 0u;
     }
 }
@@ -860,12 +874,13 @@ static void sync_setup_rows(FxZ63Menu *state) {
         state->rows[row_idx].word[0] = slot->dense_text_id;
         state->rows[row_idx].word[2] = 65535u;
         state->rows[row_idx].word[6] = slot->desc.row_id;
-        /* 界面风格 opens its own page; other rows act in place. */
-        int theme = slot->desc.id_code == Z63_FEATURE_THEME;
+        /* 界面风格 and 清理存储卡 open their own pages; other rows act in place. */
+        uint32_t own = slot->desc.id_code == Z63_FEATURE_THEME ? THEME_PAGE
+                     : slot->desc.id_code == Z63_FEATURE_CARD_CLEANUP ? CLEANUP_PAGE : 0u;
         if (fx_native_menu_link(state->ext_events[i], state->navigation,
                                 state->nav_terminal, state->select_events,
-                                theme ? (uintptr_t)handled : (uintptr_t)ext_row_select,
-                                theme ? THEME_PAGE : SETUP_PAGE) == FX_OK) {
+                                own ? (uintptr_t)handled : (uintptr_t)ext_row_select,
+                                own ? own : SETUP_PAGE) == FX_OK) {
             state->events[row_idx] = (uintptr_t)state->ext_events[i];
             slot->setup_bound = 1u;
         }
@@ -1144,6 +1159,35 @@ static FxNativePage *theme_page_lookup(FxZ63Menu *state) {
     state->theme_built[b] = generation;
     state->theme_returned = &state->theme_menu[b];
     return &state->theme_menu[b].page;
+}
+
+/* Setup > 清理存储卡. Count and delete wait up to ~3 s for the worker, so
+ * a small card shows its result when the page redraws after the press. */
+static uint32_t cleanup_target_press(void *context) {
+    (void)context; fx_z63_cleanup_next_target(); return 1u;
+}
+static uint32_t cleanup_count_press(void *context) {
+    (void)context; fx_z63_cleanup_count(3000u); return 1u;
+}
+static uint32_t cleanup_delete_press(void *context) {
+    (void)context; fx_z63_cleanup_delete_press(3000u); return 1u;
+}
+
+static FxNativePage *cleanup_page_lookup(FxZ63Menu *state) {
+    if (state->cleanup_built) return &state->cleanup_menu.page;
+    FxNativeEntry entries[] = {
+        {CLEANUP_TARGET_TEXT, 0x7f20u, 0u, 0u, (uintptr_t)cleanup_target_press, CLEANUP_PAGE},
+        {CLEANUP_COUNT_TEXT, 0x7f21u, 0u, 0u, (uintptr_t)cleanup_count_press, CLEANUP_PAGE},
+        {CLEANUP_DELETE_TEXT, 0x7f22u, 0u, 0u, (uintptr_t)cleanup_delete_press, CLEANUP_PAGE},
+        {CLEANUP_KEEP_TEXT, 0x7f23u, 0u, 0u, (uintptr_t)handled, CLEANUP_PAGE},
+        {BACK_TEXT, 0x7f24u, 0u, 0u, (uintptr_t)handled, SETUP_PAGE},
+    };
+    memset(&state->cleanup_menu, 0, sizeof(state->cleanup_menu));
+    if (!build_entries(state, &state->cleanup_menu, CLEANUP_PAGE, CLEANUP_TITLE_TEXT, entries,
+                       (uint32_t)(sizeof(entries) / sizeof(entries[0])), SETUP_PAGE))
+        return 0;
+    state->cleanup_built = 1u;
+    return &state->cleanup_menu.page;
 }
 
 static int modules_page(uint32_t page) {
@@ -1900,7 +1944,7 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
          page == DESQ_OPTION_PAGE || page == VIDEO_FILE || page == VIDEO_TONE ||
          page == NLONR_OPTION_PAGE || page == VA_OPTION_PAGE ||
          page == BL_OPTION_PAGE || page == FRAME_PAGE_ID || modules_page(page) ||
-         page == THEME_PAGE ||
+         page == THEME_PAGE || page == CLEANUP_PAGE ||
          page == FX_Z63_AI_MODEL_PAGE ||
          page == FX_Z63_AF_OVERLAY_PAGE ||
          page == FX_Z63_PIXEL_RETOUCH_PAGE || page == FX_Z63_PIXEL_PAGE ||
@@ -1926,6 +1970,10 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
         }
         if (page == THEME_PAGE && fx_z63_theme_allowed(state->owner))
             return theme_page_lookup(state);
+        if (page == CLEANUP_PAGE && fx_z63_cleanup_allowed(state->owner)) {
+            FxNativePage *built = cleanup_page_lookup(state);
+            if (built) return built;
+        }
         if (page == SYSTEM_CATEGORY_PAGE) {
             /* Module rows came or went since the last build. */
             refresh_system_menu(state);
@@ -2086,6 +2134,7 @@ static const uint16_t *ext_feature_label(uint32_t id_code, uint32_t li) {
         [Z63_FEATURE_PIXEL_SHIFT]     = {u"像素位移合成",   u"像素位移合成"},
         [Z63_FEATURE_PHOTO_TOOLS]     = {u"照片工具扩展",   u"相片工具擴展"},
         [Z63_FEATURE_THEME]           = {u"界面风格",       u"介面風格"},
+        [Z63_FEATURE_CARD_CLEANUP]    = {u"清理存储卡",     u"清理記憶卡"},
     };
     if (id_code >= 1u && id_code < 32u && labels[id_code][li][0])
         return labels[id_code][li];
@@ -2127,6 +2176,84 @@ static const uint16_t *theme_text(FxZ63Menu *state, uint32_t id, uint32_t li) {
         o = theme_wide(o, end, on ? u"> " : u"   ");
         if (id == THEME_ORIG_TEXT) o = theme_wide(o, end, li ? u"原廠外觀" : u"原厂外观");
         else o = theme_ascii(o, end, fx_z63_theme_name(slot));
+    }
+    *o = 0;
+    return buf;
+}
+
+static uint16_t *cl_num(uint16_t *o, uint16_t *end, uint64_t v) {
+    uint16_t t[24]; uint32_t k = 0u;
+    do { t[k++] = (uint16_t)(u'0' + v % 10u); v /= 10u; } while (v && k < 24u);
+    while (k && o < end) *o++ = t[--k];
+    return o;
+}
+
+/* "A: 12个 340MB", "A: 3文件夹", "A: 空", "A: 无卡" */
+static uint16_t *cl_card_text(uint16_t *o, uint16_t *end, uint32_t k, uint32_t li) {
+    FxZ63CleanupCard c;
+    fx_z63_cleanup_card(k, &c);
+    if (o < end) *o++ = k ? u'B' : u'A';
+    o = theme_wide(o, end, u": ");
+    if (!c.present) return theme_wide(o, end, li ? u"無卡" : u"无卡");
+    if (c.files) {
+        o = cl_num(o, end, c.files);
+        o = theme_wide(o, end, li ? u"個 " : u"个 ");
+        o = cl_num(o, end, c.bytes >> 20);
+        return theme_wide(o, end, u"MB");
+    }
+    if (c.dirs) { o = cl_num(o, end, c.dirs); return theme_wide(o, end, li ? u"資料夾" : u"文件夹"); }
+    return theme_wide(o, end, u"空");
+}
+
+static const uint16_t *cleanup_text(FxZ63Menu *state, uint32_t id, uint32_t li) {
+    uint32_t phase = fx_z63_cleanup_phase(), target = fx_z63_cleanup_target();
+    switch (id) {
+    case CLEANUP_TITLE_TEXT: return li ? u"清理記憶卡" : u"清理存储卡";
+    case CLEANUP_KEEP_TEXT:
+        return li ? u"保留: 外掛資料夾, SAPPLED, .zplugin" : u"保留: 插件文件夹, SAPPLED, .zplugin";
+    case CLEANUP_TARGET_TEXT:
+        if (target == 1u) return li ? u"記憶卡: 僅 CFexpress (A:)" : u"存储卡: 仅 CFexpress (A:)";
+        if (target == 2u) return li ? u"記憶卡: 僅 SD (B:)" : u"存储卡: 仅 SD (B:)";
+        return li ? u"記憶卡: 兩張卡" : u"存储卡: 两张卡";
+    case CLEANUP_DELETE_TEXT:
+        switch (phase) {
+        case FX_Z63_CLEANUP_COUNTED:
+            return fx_z63_cleanup_any() ? (li ? u"刪除 (按兩次 OK)" : u"删除 (按两次 OK)")
+                                        : (li ? u"沒有可刪除的內容" : u"没有可删除的内容");
+        case FX_Z63_CLEANUP_ARMED:
+            return li ? u"再按一次 OK 立即刪除, 無法復原" : u"再按一次 OK 立即删除, 无法恢复";
+        case FX_Z63_CLEANUP_DELETING: return li ? u"刪除中, 請勿關機" : u"删除中, 请勿关机";
+        case FX_Z63_CLEANUP_DONE: return li ? u"完成, 請關機再開機" : u"完成, 请关机再开机";
+        case FX_Z63_CLEANUP_UNSUPPORTED:
+        case FX_Z63_CLEANUP_NO_WORKER: return li ? u"刪除 (不可用)" : u"删除 (不可用)";
+        default: return li ? u"刪除 (先統計)" : u"删除 (先统计)";
+        }
+    default: break;
+    }
+    /* CLEANUP_COUNT_TEXT */
+    switch (phase) {
+    case FX_Z63_CLEANUP_IDLE: return li ? u"統計 (按 OK)" : u"统计 (按 OK)";
+    case FX_Z63_CLEANUP_COUNTING: return li ? u"統計中..." : u"统计中...";
+    case FX_Z63_CLEANUP_DELETING: return li ? u"刪除中..." : u"删除中...";
+    case FX_Z63_CLEANUP_UNSUPPORTED: return li ? u"韌體不符, 不可用" : u"固件不符, 不可用";
+    case FX_Z63_CLEANUP_NO_WORKER: return li ? u"不可用 (未啟動)" : u"不可用 (未启动)";
+    default: break;
+    }
+    uint16_t *buf = state->cleanup_text[0], *o = buf, *end = buf + 55;
+    if (phase == FX_Z63_CLEANUP_DONE) {
+        uint32_t deleted = 0u, failed = 0u;
+        fx_z63_cleanup_result(&deleted, &failed);
+        o = theme_wide(o, end, li ? u"已刪除 " : u"已删除 ");
+        o = cl_num(o, end, deleted);
+        o = theme_wide(o, end, li ? u" 個檔案" : u" 个文件");
+        if (failed) {
+            o = theme_wide(o, end, li ? u", 失敗 " : u", 失败 ");
+            o = cl_num(o, end, failed);
+        }
+    } else {                                             /* counted / armed */
+        if (target != 2u) o = cl_card_text(o, end, 0u, li);
+        if (target == 0u) o = theme_wide(o, end, u", ");
+        if (target != 1u) o = cl_card_text(o, end, 1u, li);
     }
     *o = 0;
     return buf;
@@ -2406,8 +2533,10 @@ void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint3
         *bytes = length * (uint32_t)sizeof(uint16_t);
         return;
     }
-    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)THEME_TEXT_END) {
-        *text = theme_text(state, (uint32_t)id, language == 9 ? 1u : 0u);
+    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)CLEANUP_TEXT_END) {
+        uint32_t tli = language == 9 ? 1u : 0u;
+        *text = id < (int32_t)THEME_TEXT_END ? theme_text(state, (uint32_t)id, tli)
+                                             : cleanup_text(state, (uint32_t)id, tli);
         uint32_t length = 0u;
         while ((*text)[length]) ++length;
         *bytes = length * (uint32_t)sizeof(uint16_t);
@@ -2675,7 +2804,10 @@ uint64_t fx_z63_menu_navigate(uint32_t page) {
         return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
     if (state && page == THEME_PAGE && fx_z63_theme_allowed(state->owner))
         return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
+    if (state && page == CLEANUP_PAGE && fx_z63_cleanup_allowed(state->owner))
+        return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
     if (custom_option_page(page) || page == FX_Z63_PHOTO_SDR_PAGE || page == THEME_PAGE ||
+        page == CLEANUP_PAGE ||
         page == WAV_OPTION_PAGE ||
         page == FX_Z63_AI_MODEL_PAGE || page == FX_Z63_AF_OVERLAY_PAGE ||
         page == FX_Z63_PIXEL_PAGE || page == FX_Z63_PIXEL_FRAMES_PAGE ||

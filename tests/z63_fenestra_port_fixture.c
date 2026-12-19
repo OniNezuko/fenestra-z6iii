@@ -1119,7 +1119,7 @@ int main(void) {
     assert(fx_z63_fenestra_feature_allowed(&legacy, "nraw_tier") == 1);
     assert(fx_z63_fenestra_feature_allowed(&legacy, "desqueeze") == 1);
     assert(fx_z63_fenestra_feature_allowed(&legacy, "debug_bridge") == 1);
-    assert(g_gate_cfg_len == 20u && memcmp(g_gate_cfg, "FXGT2\0\0", 8u) == 0);
+    assert(g_gate_cfg_len == 24u && memcmp(g_gate_cfg, "FXGT3\0\0", 8u) == 0);
 
     printf("ALL C2.01 PORT FENESTRA GATE INTEGRATION TESTS PASSED!\n");
     return 0;

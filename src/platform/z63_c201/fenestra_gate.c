@@ -23,16 +23,32 @@ extern void fx_z63_prores_master_off(FxZ63PortState *) __attribute__((weak));
 extern uint32_t fx_z63_video_native_get(uint32_t key, uint32_t *value);
 
 #define GATE_CFG_PATH FX_Z63_CONFIG_DIR "\\GATE.CFG"
-#define GATE_CFG_MAGIC "FXGT2\0\0"
+#define GATE_CFG_MAGIC "FXGT3\0\0"
+#define GATE_CFG_MAGIC_V2 "FXGT2\0\0"
 #define GATE_CFG_MAGIC_V1 "FXGT1\0\0"
+/* FXGT2 records were written by Ports whose catalog had 25 features (bits 0-24). */
+#define GATE_CFG_V2_KNOWN UINT32_C(0x01ffffff)
+#define GATE_CFG_KNOWN ((UINT32_C(1) << Z63_FEATURE_CATALOG_COUNT) - 1u)
+_Static_assert(Z63_FEATURE_CATALOG_COUNT < 32u, "known-feature mask");
+
+/* v3: also records which features the saving Port knew, so a feature added
+ * later starts with its catalog default (on) instead of reading as off. */
+typedef struct {
+    char magic[8];
+    uint32_t master_on;
+    uint32_t enabled_mask;
+    uint32_t known_mask;
+    uint32_t crc32;
+} GateCfgRecord;
+_Static_assert(sizeof(GateCfgRecord) == 24u, "gate cfg v3 record layout");
 
 typedef struct {
     char magic[8];
     uint32_t master_on;
     uint32_t enabled_mask;
     uint32_t crc32;
-} GateCfgRecord;
-_Static_assert(sizeof(GateCfgRecord) == 20u, "gate cfg v2 record layout");
+} GateCfgRecordV2;
+_Static_assert(sizeof(GateCfgRecordV2) == 20u, "gate cfg v2 record layout");
 
 typedef struct {
     char magic[8];
@@ -323,7 +339,19 @@ static int host_state_load(void *ctx, int *out_master_on,
         if (rec.crc32 != expected_crc)
             return Z63_GATE_ERR_STATE;
         *out_master_on = rec.master_on != 0u ? 1 : 0;
-        *out_enabled_mask = rec.enabled_mask;
+        *out_enabled_mask = rec.enabled_mask | ~rec.known_mask;
+        return 1;
+    }
+    if (total == sizeof(GateCfgRecordV2)) {
+        GateCfgRecordV2 rec;
+        memcpy(&rec, raw, sizeof(rec));
+        if (memcmp(rec.magic, GATE_CFG_MAGIC_V2, sizeof(rec.magic)) != 0)
+            return Z63_GATE_ERR_STATE;
+        uint32_t expected_crc = gate_crc32(&rec, offsetof(GateCfgRecordV2, crc32));
+        if (rec.crc32 != expected_crc)
+            return Z63_GATE_ERR_STATE;
+        *out_master_on = rec.master_on != 0u ? 1 : 0;
+        *out_enabled_mask = rec.enabled_mask | ~GATE_CFG_V2_KNOWN;
         return 1;
     }
     if (total == sizeof(GateCfgRecordV1)) {
@@ -353,6 +381,7 @@ static int host_state_save(void *ctx, int master_on, uint32_t enabled_mask)
     memcpy(rec.magic, GATE_CFG_MAGIC, sizeof(rec.magic));
     rec.master_on = master_on ? 1u : 0u;
     rec.enabled_mask = enabled_mask;
+    rec.known_mask = GATE_CFG_KNOWN;
     rec.crc32 = gate_crc32(&rec, offsetof(GateCfgRecord, crc32));
     uint32_t written = 0u;
     uint32_t rc = fx_z63_journal_native_write(fd, &rec, (uint32_t)sizeof(rec), &written, 0);

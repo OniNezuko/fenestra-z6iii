@@ -802,6 +802,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         'src/platform/z63_c201/wav_shutter_core.c',
         'src/platform/z63_c201/wav_shutter.c',
         'src/platform/z63_c201/theme_builtin.c',
+        'src/platform/z63_c201/cleanup_builtin.c',
         'src/platform/z63_c201/sound_layout.c',
         'src/platform/z63_c201/item51_runtime.c',
         'src/platform/z63_c201/nlog_nr_runtime.c', 'src/platform/z63_c201/nlog_nr_routes.S',
@@ -857,6 +858,10 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
     port_objects = (*port_objects, *compile_pie_sources(
         out, 'theme', ('src/platform/z63_c201/theme_builtin_core.c',),
         include_dirs=(theme_generate(out, firmware),), timeout=timeout,
+        cflags=('-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
+    # The card cleanup core (camera-tested in cleanup.wlm) is built unchanged too.
+    port_objects = (*port_objects, *compile_pie_sources(
+        out, 'cleanup', ('src/platform/z63_c201/cleanup/cleanup_core.c',), timeout=timeout,
         cflags=('-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
     iat_source, imported_core_syms = build_port_iat_source(out, core['exports'], port_objects)
     iat_objects = compile_pie_sources(out, 'iat', (iat_source,), timeout=timeout)
