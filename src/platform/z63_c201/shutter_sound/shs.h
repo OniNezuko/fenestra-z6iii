@@ -10,11 +10,17 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/* ---- fixed addresses and values (spec sections 2, 3, 5) ---- */
+/* ---- fixed addresses and values (spec sections 2, 3, 5; addendum A, B) ---- */
+/* Cave base: 0x417fc000 in the Port, 0x41780000 in shutter.wlm
+ * (build with -DSHS_CAVE_BASE=0x41780000). The code is linked at base + 0x40. */
+#ifndef SHS_CAVE_BASE
 #define SHS_CAVE_BASE      0x417fc000u
+#endif
 #define SHS_HDR_VALID      1u
 #define SHS_MAGIC          0x32444e53u
-#define SHS_MODE_PLAY      4u
+#define SHS_MODE_STOCK     1u   /* clip replaces the stock pieces, stock length */
+#define SHS_MODE_FULL_NOW  3u   /* whole clip from the first piece */
+#define SHS_MODE_PLAY      4u   /* whole clip after the gap (SPEC.md) */
 #define SHS_ENGINE_CB      0x40f89678u
 #define SHS_CALLER_W1      0x40e40408u
 #define SHS_CALLER_W2      0x40e405a4u
@@ -90,12 +96,14 @@ void shs_pcm_c(struct shs_frame *f);
 #ifdef SHS_HOST_TEST
 
 #define SHS_CODE
-const volatile struct shs_cave_hdr *shs_test_cave(void);
+/* The double gets the base the handler asks for, so a test can check that
+ * the handler follows SHS_CAVE_BASE. */
+const volatile struct shs_cave_hdr *shs_test_cave(uint64_t base);
 uint64_t shs_test_cntvct(void);
 uint64_t shs_test_cntfrq(void);
 void shs_test_fw_stop(void);
 
-static inline const volatile struct shs_cave_hdr *shs_hw_cave(void) { return shs_test_cave(); }
+static inline const volatile struct shs_cave_hdr *shs_hw_cave(void) { return shs_test_cave(SHS_CAVE_BASE); }
 static inline uint64_t shs_hw_cntvct(void) { return shs_test_cntvct(); }
 static inline uint64_t shs_hw_cntfrq(void) { return shs_test_cntfrq(); }
 static inline void shs_hw_fw_stop(void) { shs_test_fw_stop(); }

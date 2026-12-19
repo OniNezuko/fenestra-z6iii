@@ -1,17 +1,32 @@
-/* Host-side tests for shs_handler.c (spec section 7).
- * Build: clang -std=c11 -DSHS_HOST_TEST test_host.c shs_handler.c -o test_host.exe */
+/* Host-side tests for shs_handler.c (SPEC.md section 7, SPEC_MODES.md section C).
+ * Build: clang -std=c11 -DSHS_HOST_TEST test_host.c shs_handler.c -o test_host.exe
+ * Second base: add -DSHS_CAVE_BASE=0x41780000 -DSHS_TEST_EXPECT_BASE=0x41780000 */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "shs.h"
+
+/* C.14: the header base the handlers ask for must follow SHS_CAVE_BASE */
+#ifndef SHS_TEST_EXPECT_BASE
+#define SHS_TEST_EXPECT_BASE 0x417fc000u
+#endif
+_Static_assert(SHS_CAVE_BASE == SHS_TEST_EXPECT_BASE, "SHS_CAVE_BASE setting");
 
 /* ---------------- test doubles ---------------- */
 static struct shs_cave_hdr g_hdr;
 static uint64_t g_now;
 static uint64_t g_freq;
 static int g_stops;
+static uint64_t g_cave_asked;   /* last base passed to the header accessor */
+static int g_cave_wrong;        /* accesses with a base other than expected */
 
-const volatile struct shs_cave_hdr *shs_test_cave(void) { return &g_hdr; }
+const volatile struct shs_cave_hdr *shs_test_cave(uint64_t base)
+{
+    g_cave_asked = base;
+    if (base != SHS_TEST_EXPECT_BASE)
+        g_cave_wrong++;
+    return &g_hdr;
+}
 uint64_t shs_test_cntvct(void) { return g_now; }
 uint64_t shs_test_cntfrq(void) { return g_freq; }
 void shs_test_fw_stop(void) { g_stops++; }
@@ -449,8 +464,453 @@ static void t14_no_overflow(void)
     CHECK(g_stops == 0);
 }
 
+/* ---------------- SPEC_MODES.md section C ---------------- */
+static void c01_m1_sound1(void)
+{
+    setup(1, 9600, 288000);
+    api(1, 0, CB, W1);
+    CHECK(B->armed == 1 && B->api_hits == 1);
+    CHECK(B->call[0].kind == (1u | 1u << 8));
+    struct shs_frame f = pcm(X0, 4800, 1, 3, 4);
+    CHECK(f.x[0] == pcm_addr());
+    CHECK(f.x[1] == (HI | 4800) && f.x[2] == (HI | 1)); /* unchanged */
+    CHECK(pcm_rest_kept(&f, 3, 4));
+    CHECK(B->swaps == 1 && B->armed == 0 && B->skips == 0 && B->t1 == 0);
+    CHECK(B->last_w1 == 4800 && B->last_w2 == 1);
+    CHECK(B->call[1].kind == (2u | 1u << 8 | 1u << 16));
+}
+
+static void c02_m1_sound2(void)
+{
+    setup(1, 9600, 288000);
+    api(2, 0, CB, W1);
+    CHECK(B->armed == 2 && B->api_hits == 1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 4800);
+    CHECK(f.x[1] == (HI | 4800) && f.x[2] == (HI | 1));
+    CHECK(pcm_rest_kept(&f, 0, 0));
+    CHECK(B->swaps == 1 && B->armed == 0 && B->t1 == 0 && g_stops == 0);
+    /* sound 1 then sound 2 of a two-piece shot: pieces one for one */
+    setup(1, 9600, 288000);
+    api(1, 0, CB, W1);
+    f = pcm(X0, 2400, 2, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == (HI | 2400) && f.x[2] == (HI | 2));
+    api(2, 0, CB, W1);
+    f = pcm(X0, 2400, 2, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 4800 && B->swaps == 2);
+}
+
+static void c03_m1_no_room(void)
+{
+    setup(1, 9600, 9600);
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 2, 0, 0);  /* 9600 + 9600 > 9600 */
+    CHECK(pcm_untouched(&f, X0, 4800, 2, 0, 0));
+    CHECK(B->skips == 1 && B->swaps == 0 && B->armed == 0);
+    CHECK(B->last_w1 == 4800 && B->last_w2 == 2);
+    /* exactly fitting is allowed: 4800 + 4800 = cap */
+    setup(1, 9600, 9600);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 4800 && B->swaps == 1 && B->skips == 0);
+    /* phase 1 with stock > cap */
+    setup(1, 9600, 9600);
+    api(1, 0, CB, W1);
+    f = pcm(X0, 9604, 1, 0, 0);
+    CHECK(pcm_untouched(&f, X0, 9604, 1, 0, 0) && B->skips == 1);
+    /* stock near 2^64: 2 * stock must not wrap into a fit */
+    setup(1, 9600, 288000);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 0xffffffffu, 0xffffffffu, 0, 0);
+    CHECK(f.x[0] == X0 && B->skips == 1 && B->swaps == 0);
+    setup(1, 9600, 288000);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 0x80000000u, 1, 0, 0);            /* 2 * 2^31 = 2^32 */
+    CHECK(f.x[0] == X0 && B->skips == 1);
+    /* stock = 2^63 + 127056: 2 * stock mod 2^64 = 254112 would "fit" */
+    setup(1, 9600, 288000);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 0xb505224cu, 0xb504c41cu, 0, 0);
+    CHECK(f.x[0] == X0 && B->skips == 1 && B->swaps == 0);
+}
+
+static void c04_m1_oneshot_no_stop(void)
+{
+    setup(1, 192000, 288000);
+    B->t1 = g_now;
+    g_now += MS(10);                 /* a 1 s clip started 10 ms ago */
+    uint64_t t1 = B->t1;
+    api(0, 0, CB, W1);
+    CHECK(B->armed == 3 && B->api_hits == 1);
+    CHECK(g_stops == 0 && (B->call[0].kind & SHS_REC_STOPPED) == 0);
+    struct shs_frame f = pcm(X0, 9600, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr());                         /* phase 1 */
+    CHECK(f.x[1] == (HI | 9600) && f.x[2] == (HI | 1));
+    CHECK(B->swaps == 1 && B->t1 == t1);
+}
+
+static void c05_m1_w3(void)
+{
+    setup(1, 9600, 288000);
+    api(0, 0, CB, W3);
+    CHECK(B->armed == 3 && B->api_hits == 1);
+    struct shs_frame f = pcm(X0, 9600, 1, 0x55, 1);
+    CHECK(f.x[0] == pcm_addr());
+    CHECK(f.x[1] == (HI | 9600) && f.x[2] == (HI | 1));  /* w1 9600, w2 1 */
+    CHECK(pcm_rest_kept(&f, 0x55, 1));
+    CHECK(B->swaps == 1 && B->armed == 0);
+    /* W2 with w1 = 0 also gives phase 1 in mode 1; w1 = 1 does not arm */
+    api(0, 0, CB, W2);
+    CHECK(B->armed == 3);
+    f = pcm(X0, 9600, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && B->swaps == 2);
+    api(0, 1, CB, W2);
+    CHECK(B->armed == 0 && B->api_hits == 2);
+    /* wrong callback / unknown caller do not arm in mode 1 either */
+    api(1, 0, CB + 4, W1);
+    api(1, 0, CB, 0x40e40400);
+    CHECK(B->armed == 0 && B->api_hits == 2);
+}
+
+static void c06_m3_sound1(void)
+{
+    setup(3, 115200, 288000);
+    api(1, 0, CB, W1);
+    CHECK(B->armed == 1 && B->api_hits == 1);
+    g_now = 5000000;
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == 115200 && f.x[2] == 1);
+    CHECK(pcm_rest_kept(&f, 0, 0));
+    CHECK(B->t1 == 5000000 && B->swaps == 1 && B->armed == 0);
+    /* bytes 0: phase 1 counts a skip (and sets t1) */
+    setup(3, 0, 288000);
+    api(1, 0, CB, W1);
+    g_now = 777;
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0));
+    CHECK(B->skips == 1 && B->swaps == 0 && B->t1 == 777);
+    /* long clip from the first piece: two chunks */
+    setup(3, 288000, 288000);
+    api(0, 0, CB, W3);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == 144000 && f.x[2] == 2);
+}
+
+static void c07_m3_rest(void)
+{
+    setup(3, 115200, 288000);
+    api(1, 0, CB, W1);
+    g_now = 5000000;
+    pcm(X0, 4800, 1, 0, 0);
+    CHECK(B->t1 == 5000000);
+    api(2, 0, CB, W1);
+    CHECK(B->armed == 2 && g_stops == 0);
+    g_now = 5000000 + MS(50) + MS(1) / 2;   /* +50.5 ms */
+    struct shs_frame f = pcm(X0, 4800, 1, 3, 4);
+    CHECK(f.x[0] == pcm_addr() + 9696);
+    CHECK(f.x[1] == 105504 && f.x[2] == 1);
+    CHECK(pcm_rest_kept(&f, 3, 4));
+    CHECK(B->t1 == 5000000 && B->swaps == 2 && B->armed == 0 && B->skips == 0);
+    CHECK(B->last_w1 == 4800 && B->last_w2 == 1);
+    /* played is rounded down to 4: raw 9698 -> 9696 */
+    setup(3, 115200, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + 9698ull * 125;           /* 125 ticks per byte */
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 9696 && f.x[1] == 105504);
+    /* at t1 exactly: the whole clip from the start */
+    setup(3, 115200, 288000);
+    B->t1 = g_now;
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == 115200 && f.x[2] == 1);
+}
+
+static void c08_m3_rest_two_chunks(void)
+{
+    setup(3, 288000, 288000);
+    B->t1 = g_now;
+    g_now += MS(10);                        /* played 1920 */
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 1920);
+    CHECK(f.x[2] == 2 && f.x[1] == (288000 - 1920) / 2);
+    CHECK(B->swaps == 1);
+    /* chunk boundary: rest 262136 (/4 = 0xfffe) one chunk, 262144 two */
+    setup(3, 288000, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + (288000ull - 262136) * 125;
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[2] == 1 && f.x[1] == 262136 && f.x[0] == pcm_addr() + 288000 - 262136);
+    setup(3, 288000, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + (288000ull - 262144) * 125;
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[2] == 2 && f.x[1] == 131072);
+}
+
+static void c09_m3_ended(void)
+{
+    setup(3, 9600, 288000);                 /* 50 ms clip */
+    B->t1 = g_now;
+    uint64_t t1 = B->t1;
+    g_now += MS(100);
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 288000 - 4800);
+    CHECK(f.x[1] == (HI | 4800) && f.x[2] == (HI | 1));
+    CHECK(B->swaps == 1 && B->skips == 0 && B->t1 == t1);
+    /* exactly at the end: ended */
+    setup(3, 9600, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + MS(50);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 288000 - 4800 && B->swaps == 1);
+    /* no room for the tail: pass through, skips + 1 */
+    setup(3, 288000, 288000);
+    B->t1 = g_now;
+    g_now += MS(2000);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0));
+    CHECK(B->skips == 1 && B->swaps == 0 && B->armed == 0);
+}
+
+static void c10_m3_freq0(void)
+{
+    setup(3, 192000, 288000);
+    B->t1 = g_now;
+    g_now += MS(10);
+    g_freq = 0;
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 288000 - 4800);
+    CHECK(f.x[1] == (HI | 4800) && f.x[2] == (HI | 1));
+    CHECK(B->swaps == 1 && B->skips == 0);
+    /* and no stop call with freq 0 in mode 3 */
+    api(0, 0, CB, W1);
+    CHECK(g_stops == 0 && B->armed == 3);
+}
+
+static void c11_m3_short_rest(void)
+{
+    setup(3, 9600, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + 9596ull * 125;           /* played 9596: 4 bytes left */
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 288000 - 4800);
+    CHECK(f.x[1] == (HI | 4800) && f.x[2] == (HI | 1));
+    CHECK(B->swaps == 1);
+    /* 8 bytes left: played 9592, rest 8 */
+    setup(3, 9600, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + 9592ull * 125;
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 9592 && f.x[1] == 8 && f.x[2] == 1);
+    /* 12 bytes left: rest rounded down to 8 */
+    setup(3, 9600, 288000);
+    B->t1 = 1000;
+    g_now = 1000 + 9588ull * 125;
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 9588 && f.x[1] == 8 && f.x[2] == 1);
+}
+
+static void c12_m3_stop(void)
+{
+    setup(3, 192000, 288000);
+    api(0, 0, CB, W1);                      /* t1 = 0: no stop */
+    CHECK(g_stops == 0 && B->armed == 3);
+    g_now = 100000000;
+    struct shs_frame f = pcm(X0, 9600, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == 192000 && f.x[2] == 1); /* phase 1 */
+    CHECK(B->t1 == 100000000);
+    g_now += MS(50);
+    api(0, 0, CB, W1);
+    CHECK(g_stops == 1);
+    CHECK(B->call[2].kind == (1u | 3u << 8 | SHS_REC_STOPPED));
+    CHECK(B->armed == 3 && B->api_hits == 2);
+    f = pcm(X0, 9600, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == 192000 && B->t1 == g_now);
+    /* ended: no stop */
+    g_now += MS(1000);
+    api(0, 0, CB, W1);
+    CHECK(g_stops == 1 && (B->call[4].kind & SHS_REC_STOPPED) == 0);
+    /* W1 sound 1/2, W2, W3 never stop in mode 3 */
+    B->t1 = g_now;
+    api(1, 0, CB, W1);
+    api(2, 0, CB, W1);
+    api(0, 0, CB, W2);
+    api(0, 0, CB, W3);
+    CHECK(g_stops == 1);
+}
+
+static void c13_modes_off(void)
+{
+    static const uint32_t off[] = { 2, 5, 6, 0x104, 0xffffffffu };
+    for (unsigned i = 0; i < sizeof off / sizeof off[0]; i++) {
+        setup(off[i], 192000, 288000);
+        B->t1 = g_now;                      /* "playing" */
+        g_now += MS(10);
+        api(1, 0, CB, W1);
+        api(2, 0, CB, W1);
+        api(0, 0, CB, W1);
+        api(0, 0, CB, W2);
+        api(0, 0, CB, W3);
+        CHECK(B->armed == 0 && B->api_hits == 0 && g_stops == 0);
+        CHECK(B->calls == 5 && B->call[0].kind == (1u | off[i] << 8));
+        struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+        CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0));
+        /* armed left over from an earlier mode: cleared, nothing swapped */
+        for (uint32_t a = 1; a <= 3; a++) {
+            B->armed = a;
+            f = pcm(X0, 4800, 1, 0, 0);
+            CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0) && B->armed == 0);
+        }
+        CHECK(B->swaps == 0 && B->skips == 0 && B->calls == 9);
+    }
+}
+
+static void c14_cave_base(void)
+{
+    g_cave_asked = 0;
+    g_cave_wrong = 0;
+    setup(4, 9600, 288000);
+    api(1, 0, CB, W1);
+    CHECK(g_cave_asked == SHS_TEST_EXPECT_BASE);
+    g_cave_asked = 0;
+    pcm(X0, 4800, 1, 0, 0);
+    CHECK(g_cave_asked == SHS_TEST_EXPECT_BASE);
+    CHECK(g_cave_wrong == 0);
+    CHECK(SHS_CAVE_BASE == SHS_TEST_EXPECT_BASE);
+}
+
+/* ---------------- extra mode tests ---------------- */
+static void x01_phase_by_mode(void)
+{
+    /* armed 3 -> phase 2 in mode 4, phase 1 in modes 1 and 3 */
+    for (uint32_t m = 1; m <= 4; m++) {
+        if (m == 2)
+            continue;
+        setup(m, 9600, 288000);
+        api(0, 0, CB, W3);
+        g_now = 4242;
+        struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+        if (m == 1)
+            CHECK(f.x[0] == pcm_addr() && f.x[1] == (HI | 4800) && B->t1 == 0);
+        else
+            CHECK(f.x[0] == pcm_addr() && f.x[1] == 9600 && f.x[2] == 1 && B->t1 == 4242);
+    }
+    /* armed values the API handler never writes: cleared, passed through */
+    for (uint32_t m = 1; m <= 4; m++) {
+        setup(m, 9600, 288000);
+        B->armed = 4;
+        struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+        CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0) && B->armed == 0 && B->swaps == 0);
+    }
+    /* pcm field outside the window in modes 1 and 3: cleared, no swap */
+    setup(1, 9600, 288000);
+    B->pcm = (uint64_t)(uintptr_t)g_mem + 0x880;
+    api(1, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0) && B->armed == 0 && B->swaps == 0);
+    setup(3, 9600, 288000);
+    B->pcm = (uint64_t)(uintptr_t)g_mem + 0x83c;
+    api(1, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(pcm_untouched(&f, X0, 4800, 1, 0, 0) && B->t1 == 0 && B->swaps == 0);
+}
+
+static void x02_m3_no_overflow(void)
+{
+    /* 2^40 ticks at 400000 B/s, 1 MHz: ended long ago */
+    setup(3, 0xfffffff8u, 0xffffffffu);
+    B->bps = 400000;
+    g_freq = 1000000;
+    B->t1 = 1;
+    g_now = 1 + (1ull << 40);
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == X0 && B->skips == 1 && B->swaps == 0);   /* tail has no room */
+    /* el * bps = 2^64 + 2^40: a 64-bit product would wrap to 2^40 and look
+     * like 45812 bytes played; the clip has ended */
+    setup(3, 0xfffffff8u, 0xffffffffu);
+    B->bps = (1u << 24) + 1u;
+    B->t1 = 1;
+    g_now = 1 + (1ull << 40);
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == X0 && B->skips == 1 && B->swaps == 0);
+    /* elapsed 2^40, slow rate, huge clip: still playing, exact played */
+    setup(3, 0xfffffff8u, 0xffffffffu);
+    B->bps = 1;
+    g_freq = 0xffffffffu;
+    B->t1 = 1;
+    g_now = 1 + (1ull << 40);               /* 2^40 / (2^32 - 1) = 256.x */
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 256);
+    CHECK(f.x[2] == 2 && f.x[1] == (0xfffffff8u - 256u) / 2u);
+    /* 400000 B/s at 1 MHz, a clip of almost 2^32 bytes 8 bytes before
+     * its end: played = 0xfffffff0, rest 8 */
+    setup(3, 0xfffffff8u, 0xffffffffu);
+    B->bps = 400000;
+    g_freq = 1000000;
+    B->t1 = 1;
+    g_now = 1 + 10737418200ull;             /* played = 4294967280 */
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 4294967280ull && f.x[1] == 8 && f.x[2] == 1);
+    /* counter before t1: elapsed wraps huge -> ended -> tail */
+    setup(3, 9600, 288000);
+    B->t1 = g_now + 100;
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 288000 - 4800);
+    /* t1 = 0 (no clip started yet): the formula with now - 0 */
+    setup(3, 9600, 288000);
+    g_now = 1000000;                        /* 8000 bytes "played" */
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 8000 && f.x[1] == 1600 && B->t1 == 0);
+    setup(3, 9600, 288000);
+    g_now = 1000000000;                     /* ended */
+    api(2, 0, CB, W1);
+    f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() + 288000 - 4800 && B->t1 == 0);
+}
+
+static void x03_mode4_unchanged(void)
+{
+    /* mode 4 still stops while playing in W1 one-call shots; mode 1 never */
+    setup(4, 192000, 288000);
+    B->t1 = g_now;
+    g_now += MS(50);
+    api(0, 0, CB, W1);
+    CHECK(g_stops == 1);
+    setup(1, 192000, 288000);
+    B->t1 = g_now;
+    g_now += MS(50);
+    api(0, 0, CB, W1);
+    CHECK(g_stops == 0);
+    /* mode 4 phase 2 does not play "the rest": always the whole clip */
+    setup(4, 115200, 288000);
+    B->t1 = g_now;
+    g_now += MS(50);
+    api(2, 0, CB, W1);
+    struct shs_frame f = pcm(X0, 4800, 1, 0, 0);
+    CHECK(f.x[0] == pcm_addr() && f.x[1] == 115200 && B->t1 == g_now);
+}
+
 int main(void)
 {
+    printf("SHS_CAVE_BASE = 0x%llx\n", (unsigned long long)SHS_CAVE_BASE);
     run("1  untrusted header/block/magic: no change, no record", t01_untrusted);
     run("2  mode 0: recorded only, args unchanged", t02_mode0);
     run("3  W1 pair: phase 1 silence tail, phase 2 clip", t03_w1_pair);
@@ -465,6 +925,23 @@ int main(void)
     run("12 recorder wraps after 64 entries", t12_wrap);
     run("13 freq 0: no stop call", t13_freq0);
     run("14 extra: stop check exact for elapsed >= 2^40", t14_no_overflow);
+    run("C1  mode 1, W1 sound 1: x0 = pcm, w1/w2 kept", c01_m1_sound1);
+    run("C2  mode 1, W1 sound 2: x0 = pcm + stock", c02_m1_sound2);
+    run("C3  mode 1, phase 2 past cap: skip; 64-bit stock", c03_m1_no_room);
+    run("C4  mode 1, one-call shot: phase 1, no stop", c04_m1_oneshot_no_stop);
+    run("C5  mode 1, W3 (and W2): phase 1", c05_m1_w3);
+    run("C6  mode 3, W1 sound 1: whole clip, t1 set", c06_m3_sound1);
+    run("C7  mode 3, phase 2 at +50.5 ms: rest of the clip", c07_m3_rest);
+    run("C8  mode 3, phase 2 long rest: two chunks", c08_m3_rest_two_chunks);
+    run("C9  mode 3, phase 2 after the end: tail / skip", c09_m3_ended);
+    run("C10 mode 3, phase 2 with freq 0: tail", c10_m3_freq0);
+    run("C11 mode 3, phase 2 with < 8 bytes left: tail", c11_m3_short_rest);
+    run("C12 mode 3, W1 sound 0 while playing: stop once", c12_m3_stop);
+    run("C13 modes 2, 5, ...: off", c13_modes_off);
+    run("C14 header read at SHS_CAVE_BASE", c14_cave_base);
+    run("X1  extra: phase by mode, odd armed, window in modes 1/3", x01_phase_by_mode);
+    run("X2  extra: mode 3 played exact for elapsed >= 2^40", x02_m3_no_overflow);
+    run("X3  extra: mode 4 stop / whole clip unchanged", x03_mode4_unchanged);
     printf("%d tests, %d failed\n", g_tests, g_fail_total);
     return g_fail_total ? 1 : 0;
 }
