@@ -16,7 +16,7 @@ void fx_z63_ptp_init(FxPtp *ptp) { (void)ptp; }
 void fx_z63_ptp_probe(FxZ63PortState *state) { (void)state; }
 void fx_z63_debug_prepare(FxZ63PortState *state) { (void)state; }
 void fx_z63_debug_shutdown(FxZ63PortState *state) { (void)state; }
-void fx_z63_ai_init(FxZ63AiModels *ai) { (void)ai; }
+void fx_z63_ai_init(FxZ63AiModels *state) { (void)state; }
 void fx_z63_photo_tools_init(FxZ63PhotoTools *photo) { (void)photo; }
 #include "card_boot_profile.h"
 #include "fenestra_text.h"

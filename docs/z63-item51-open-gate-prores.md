@@ -43,7 +43,7 @@
 ## 宿主验证
 
 ```powershell
-$env:FENESTRA_Z63_ORIGINAL = '<local-path>/<stock-image.bin>'
+$env:FENESTRA_Z63_ORIGINAL = '<local-path><stock-image.bin>'
 python tests/verify_item51_preimages.py --original $env:FENESTRA_Z63_ORIGINAL `
   --json build/item51-preimages.json
 python -B -m unittest tests.test_z63_item51 tests.test_z63_fenestra_gate `

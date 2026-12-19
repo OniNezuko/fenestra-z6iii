@@ -94,6 +94,11 @@ uint32_t fx_z63_nraw_menu_plan(uint32_t type, uint32_t dims, uint32_t tier, int 
     return next;
 }
 
+static FxZ63Nraw *nraw_state(void) {
+    FxZ63PortState *port = fx_z63_port_state();
+    return port ? &port->nraw : 0;
+}
+
 static int nraw_feature_allowed(const FxZ63PortState *port) {
     if (!port) return 0;
     if (!atomic_load_explicit(&port->fenestra_gate_enforced, memory_order_acquire))
@@ -180,9 +185,8 @@ static void nraw_status(const FxZ63Nraw *n, Z63NrawStatus *status) {
 
 FxResult fx_z63_nraw_resource(uint32_t resource_op, FxPlatformOwner *owner, uint64_t token,
                               uint64_t *cookie, const FxServiceRequest *q, FxServiceReply *a) {
-    FxZ63PortState *port = fx_z63_port_state();
-    if (!port || !owner || !cookie) return FX_STATE;
-    FxZ63Nraw *n = &port->nraw;
+    FxZ63Nraw *n = nraw_state();
+    if (!n || !owner || !cookie) return FX_STATE;
     if (resource_op == FX_RESOURCE_ATTACH) {
         if (*cookie) return FX_BUSY;
         if (!nraw_take(n)) return FX_BUSY;
@@ -230,8 +234,8 @@ FxResult fx_z63_nraw_resource(uint32_t resource_op, FxPlatformOwner *owner, uint
     }
     if (op != Z63_NRAW_SET && op != Z63_NRAW_CLEAR) return FX_ARGUMENT;
     if (q->bytes) return FX_ARGUMENT;
-    if (!fx_z63_item51_master(&port->item51)) return FX_BUSY;
-    if (!nraw_feature_allowed(port)) return FX_CAPABILITY;
+    if (!fx_z63_item51_master(&fx_z63_port_state()->item51)) return FX_BUSY;
+    if (!nraw_feature_allowed(fx_z63_port_state())) return FX_CAPABILITY;
     if (!nraw_take(n)) return FX_BUSY;
     if (!nraw_owner_ok(n, owner, token)) {
         nraw_give(n);
@@ -243,13 +247,13 @@ FxResult fx_z63_nraw_resource(uint32_t resource_op, FxPlatformOwner *owner, uint
             return FX_ARGUMENT;
         }
         atomic_store_explicit(&n->tier, (uint32_t)q->arg[3], memory_order_release);
-        if (atomic_load_explicit(&port->item51.nraw_selected,
+        if (atomic_load_explicit(&fx_z63_port_state()->item51.nraw_selected,
                                  memory_order_acquire))
-            atomic_store_explicit(&port->item51.nraw_tier,
+            atomic_store_explicit(&fx_z63_port_state()->item51.nraw_tier,
                                   (uint32_t)q->arg[3], memory_order_release);
     } else {
         atomic_store_explicit(&n->tier, FX_Z63_NRAW_NONE, memory_order_release);
-        atomic_store_explicit(&port->item51.nraw_selected, 0u,
+        atomic_store_explicit(&fx_z63_port_state()->item51.nraw_selected, 0u,
                               memory_order_release);
     }
     nraw_give(n);

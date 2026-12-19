@@ -952,7 +952,7 @@ class BatchAMmuNorNvmTests(unittest.TestCase):
             td = Path(tmp)
             orig = bytes((i * 11 + 3) & 0xff for i in range(4096))
             (td / 'orig.bin').write_bytes(orig)
-            (td / 'seg.bin').write_bytes(b'\xaa\xbb\xcc\xdd')
+            (td / 's<stock-image.bin>n').write_bytes(b'\xaa\xbb\xcc\xdd')
             manifest = dict(
                 schema='fenestra.range-substitution/v2',
                 versions=[dict(
@@ -960,7 +960,7 @@ class BatchAMmuNorNvmTests(unittest.TestCase):
                     original='orig.bin',
                     original_base=0x40160000,
                     region=dict(start=0x40160100, end=0x40160900),
-                    segments=[dict(start=0x40160200, end=0x40160204, file='seg.bin')],
+                    segments=[dict(start=0x40160200, end=0x40160204, file='s<stock-image.bin>n')],
                 )],
             )
             packed = range_mod.pack(manifest, td)

@@ -25,12 +25,11 @@ extern void fx_z63_raw_index_set(uint32_t index);
 int fx_z63_raw_preimage(int write);
 #if defined(__aarch64__)
 int fx_z63_raw_preimage(int write) {
-    /* Card function symbols point to local veneers. Validate the stock instructions. */
-    const volatile uint32_t *get = (const volatile uint32_t *)(uintptr_t)UINT64_C(0x403ffcd0);
-    const volatile uint32_t *index = (const volatile uint32_t *)(uintptr_t)UINT64_C(0x40505ac0);
+    const volatile uint32_t *get = (const volatile uint32_t *)(uintptr_t)fx_z63_raw_setting_get;
+    const volatile uint32_t *index = (const volatile uint32_t *)(uintptr_t)fx_z63_raw_index_get;
     if (*get != 0x14337cfbu || *index != 0xa9be57feu) return 0;
     if (!write) return 1;
-    const volatile uint32_t *set = (const volatile uint32_t *)(uintptr_t)UINT64_C(0x404fc5b8);
+    const volatile uint32_t *set = (const volatile uint32_t *)(uintptr_t)fx_z63_raw_index_set;
     const volatile uint32_t *keys = (const volatile uint32_t *)(uintptr_t)UINT64_C(0xa02848d0c);
     return *set == 0xd10103ffu && set[0x138u / 4u] == 0x97fc0d7fu &&
         get[6] == 0x14337cffu && get[7] == 0x14337e90u &&

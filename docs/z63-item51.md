@@ -118,7 +118,7 @@ and rollback path.  The C2.01 loader also enforces the image SHA-256.
 Run:
 
 ```powershell
-$env:FENESTRA_Z63_ORIGINAL = '<local-path>/<stock-image.bin>'
+$env:FENESTRA_Z63_ORIGINAL = '<local-path><stock-image.bin>'
 python tests/verify_item51_preimages.py --original $env:FENESTRA_Z63_ORIGINAL `
   --json build/item51-preimages.json
 python -B -m unittest tests.test_z63_blacklevel tests.test_z63_item51 `

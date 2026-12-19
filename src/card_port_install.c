@@ -445,7 +445,7 @@ void fx_card_port_wait_boot(void) {
         } else {
             ++idle_iters;
         }
-        if (idle_iters >= 300u ||
+        if (idle_iters >= 2001u ||
             (now >= last_progress_ms && (now - last_progress_ms) >= 10000u) ||
             (now >= began && (now - began) >= 30000u))
             break;

@@ -39,6 +39,11 @@ from z63_ptp_profile import (
 from z63_item51_preimages import SITES as ITEM51_SITES
 from z63_item51_preimages import assembly_rows as item51_assembly_rows
 from z63_item51_preimages import validate as validate_item51
+from z63_debug_preimages import (
+    RUNTIME_CHECKS as DEBUG_RUNTIME_CHECKS,
+    rows as debug_preimage_rows,
+    verify as verify_debug_preimages,
+)
 from z63_raw_precapture_preimages import ENTRY_SITES as PC_ENTRY_SITES
 from z63_raw_precapture_preimages import SITES as PC_SITES
 from z63_raw_precapture_preimages import assembly_rows as pc_assembly_rows
@@ -401,6 +406,22 @@ def ptp_routes(original, out):
     return code, routes, flags, report
 
 
+def debug_profile(out):
+    header = [
+        "#ifndef FX_Z63_DEBUG_PROFILE_H",
+        "#define FX_Z63_DEBUG_PROFILE_H",
+        "#define FX_Z63_DEBUG_EVENT_GROUP_FN 0x403eddf0ULL",
+        "#define FX_Z63_DEBUG_EVENT_SET_FN 0x403edebcULL",
+        f"#define FX_Z63_DEBUG_RUNTIME_WORD_COUNT {len(DEBUG_RUNTIME_CHECKS)}u",
+        "#define FX_Z63_DEBUG_RUNTIME_CHECKS(X) \\",
+    ]
+    for index, (address, word) in enumerate(DEBUG_RUNTIME_CHECKS):
+        suffix = "\\" if index + 1 < len(DEBUG_RUNTIME_CHECKS) else ""
+        header.append(f"    X({address:#x}ULL, {word:#x}U); {suffix}")
+    header.append("#endif")
+    (out / "z63_debug_profile.h").write_text("\n".join(header) + "\n", encoding="ascii")
+
+
 def nvm_routes(original, out):
     spec = inspect_nvm_guard(TARGET, original)
     code, routes, flags = [], [], []
@@ -573,6 +594,8 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
     core_dir = Path(core_dir).resolve(strict=True)
     profile, original = load(firmware)
     item51_preimages = validate_item51(original)
+    debug_report = verify_debug_preimages(original)
+    debug_preimages = debug_preimage_rows(original)
     pc_preimages = validate_raw_precapture(original)
     wav_preimages = validate_wav_shutter(original)
     c6_preimages = c6_preimages_mod.validate(original)
@@ -589,6 +612,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
     ident = bytes.fromhex(profile['sha256'] + core['core_abi_sha256'])
     menu_code, routes, flags = menu_routes(original)
     pc_code, pc_route_words = raw_precapture_routes(original)
+    debug_profile(out)
     ptp_code, ptp_route_words, ptp_flags, ptp_report = ptp_routes(original, out)
     nvm_code, nvm_route_words, nvm_flags = nvm_routes(original, out)
     routes.extend(ptp_route_words)
@@ -673,7 +697,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         '.section .data.fx_card_port_phase,"aw",%progbits', '.p2align 2',
         '.global fx_card_port_phase', 'fx_card_port_phase:', '.word 0',
         '.section .rodata.z63_item51_preimages,"a",%progbits',
-        *item51_assembly_rows(item51_preimages),
+        *item51_assembly_rows(item51_preimages + debug_preimages),
         '.section .rodata.z63_raw_precapture_preimages,"a",%progbits',
         *pc_assembly_rows(pc_preimages),
         '.section .rodata.z63_wav_shutter_preimages,"a",%progbits',
@@ -818,5 +842,6 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
                   ptp_preimages=ptp_report,
                   safe_format_protection=False, nvm_persistence_guard=True,
                   nvm_virtual_persistence=False, module_activation=False, runtime_verified=False)
+    result["debug_preimages"] = debug_report
     (out/'build.json').write_text(json.dumps(result, indent=2)+'\n', encoding='ascii')
     return result

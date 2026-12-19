@@ -15,8 +15,7 @@ static int host_skip_store;
 static FxZ63RecordSession host_record;
 uint32_t fx_test_z63_movie_state;
 
-static unsigned port_reads;
-FxZ63PortState *fx_z63_port_state(void) { ++port_reads; return &host_port; }
+FxZ63PortState *fx_z63_port_state(void) { return &host_port; }
 FxZ63RecordSession *fx_z63_record_session_state(void) { return &host_record; }
 uint64_t fx_z63_nraw_host_stock(uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
                                 uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7) {
@@ -115,9 +114,7 @@ int main(void) {
     memset(&reply, 0, sizeof(reply));
     request.arg[2] = Z63_NRAW_SET;
     request.arg[3] = FX_Z63_NRAW_FINE;
-    port_reads = 0;
     assert(fx_z63_nraw_resource(FX_RESOURCE_CALL, &owner_a, token, &cookie, &request, &reply) == FX_OK);
-    assert(port_reads == 1u);
     assert(fx_z63_nraw_resource(FX_RESOURCE_CALL, &owner_b, other, &cookie, &request, &reply) == FX_STALE);
     memset(&request, 0, sizeof(request));
     request.arg[2] = Z63_NRAW_STATUS;

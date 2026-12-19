@@ -219,6 +219,9 @@ int fenestra_module_entry(const FxModuleServices *base) {
     api = (const FxServiceModule *)base;
     if (api->service_abi != FX_SERVICE_ABI || !api->exchange)
         return 2;
+    /* A hidden provider can deny OPEN. Leave the cached request idle until retry. */
+    static uint64_t retry_at;
+    if (api->time_ms < retry_at) return 0;
     if (client.pending) {
         FxServiceReply reply;
         if (fx_sdk_take(&client, api, &reply) != FX_OK)
@@ -227,6 +230,10 @@ int fenestra_module_entry(const FxModuleServices *base) {
             return 0; /* retry the same stage on the next entry */
         switch (phase) {
         case PH_OPEN:
+            if (reply.result == FX_CAPABILITY && !reply.value[0]) {
+                retry_at = api->time_ms + 5000u;
+                return 0;
+            }
             if (reply.result != FX_OK || !reply.value[0])
                 return 3;
             scene_binding = reply.value[0];

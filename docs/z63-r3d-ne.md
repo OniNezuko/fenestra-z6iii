@@ -27,7 +27,7 @@
 每个站点的 stock 字与角色在 JSON 中逐项列出。运行检查：
 
 ```powershell
-python tests/verify_z63_r3d_ne.py --firmware <<stock-image.bin>> --output r3d-ne-sites.json
+python tests/verify_z63_r3d_ne.py --firmware <stock-image.bin> --output r3d-ne-sites.json
 ```
 
 `tests/test_z63_r3d_ne.py` 在没有 stock EG 输入时跳过，不伪造通过。

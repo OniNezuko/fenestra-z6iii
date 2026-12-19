@@ -283,7 +283,7 @@ class AnyZCamSapluginTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
             # 1. Raw EG image.
-            eg_file = tdir / 'eg.bin'
+            eg_file = tdir / '<stock-image.bin>n'
             eg_file.write_bytes(payload)
             self.assertEqual(read_stock_application(fake_profile, eg_file), payload)
 

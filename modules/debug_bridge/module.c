@@ -72,11 +72,11 @@ static void append_text(char *out, uint32_t capacity, const char *text) {
 static const char *status_text(void) {
     if (!binding) return "Service unavailable on this port.";
     if (last_result != FX_OK) {
-        return enabled ? "Enabled, but the last request was rejected."
-                       : "Request rejected. Disabled; writes denied.";
+        return enabled ? "Enabled; last request was rejected."
+                       : "Request rejected; debug bridge is disabled.";
     }
-    if (!enabled) return "Disabled. PTP session closed; writes denied.";
-    return "Enabled. Read-only diagnostics; writes denied.";
+    if (!enabled) return "Disabled. PTP closed; Flash/NVM blocked.";
+    return "Enabled. RAM debug active; Flash/NVM blocked.";
 }
 
 static void info_text(char *out, uint32_t capacity) {

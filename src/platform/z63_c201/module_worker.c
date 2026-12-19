@@ -11,7 +11,7 @@
 extern void fx_z63_prores_service(FxZ63PortState *) __attribute__((weak));
 
 struct FxZ63ModuleWorker {
-    _Atomic uint32_t phase,stop,entered,ui_puts,resume_uncertain;
+    _Atomic uint32_t phase,stop,entered,ui_puts,resume_uncertain,runtime_enabled;
     FxResult result;
     int32_t task;
     FxPlatformOwner platform;
@@ -48,23 +48,27 @@ static int running(FxZ63ModuleWorker *w) {
 }
 
 static void park_on_target(void) {
-#ifdef __aarch64__
+#if defined(__aarch64__) || defined(FX_Z63_TEST_PARK)
     for(;;) fx_card_boot_wait_ms(0, 100u);
 #endif
 }
 
+/* Match the C2.01 catalog and module_stage paths() limit, including NUL. */
+enum { NAME_BYTES=32u };
+_Static_assert(FX_Z63_NAME_OFFSET+NAME_BYTES<=64u && FX_Z63_FALLBACK_NAME_OFFSET+NAME_BYTES<=64u,
+               "native plugin paths fit");
 static void run(void *context) {
     FxZ63ModuleWorker *w=context;
     if(!running(w)){finish(w,FX_OK); park_on_target(); return;}
-    char native[64]=FX_Z63_PLUGIN_PREFIX,logical[41]="FENESTRA/";
-    memcpy(native+FX_Z63_NAME_OFFSET,w->entry.file,sizeof(w->entry.file));
-    memcpy(logical+9u,w->entry.file,sizeof(w->entry.file));
+    char native[64]=FX_Z63_PLUGIN_PREFIX,logical[9u+NAME_BYTES]="FENESTRA/";
+    memcpy(native+FX_Z63_NAME_OFFSET,w->entry.file,NAME_BYTES);
+    memcpy(logical+9u,w->entry.file,NAME_BYTES);
     int32_t probe_fd=fx_card_boot_open(0,native,FX_TEXT_READ);
     if(probe_fd>=0) {
         (void)fx_card_boot_close(0,probe_fd);
     } else {
         char fallback[64]=FX_Z63_PLUGIN_FALLBACK_PREFIX;
-        memcpy(fallback+FX_Z63_FALLBACK_NAME_OFFSET,w->entry.file,sizeof(w->entry.file));
+        memcpy(fallback+FX_Z63_FALLBACK_NAME_OFFSET,w->entry.file,NAME_BYTES);
         memcpy(native,fallback,sizeof(fallback));
     }
     FxResult r=fx_z63_session_load(w->session,native,logical,w->entry.bytes,w->entry.digest,w->service.capabilities);
@@ -80,6 +84,10 @@ static void run(void *context) {
          * arrives after a lock timeout or a stop drain. */
         if (fx_z63_prores_service) fx_z63_prores_service(fx_z63_port_state());
         if(atomic_load_explicit(&w->phase,memory_order_acquire)==FX_Z63_WORKER_FINISHED) {
+            if((r=fx_card_boot_wait_ms(0,w->entry.period_ms))!=FX_OK)break;
+            continue;
+        }
+        if(!atomic_load_explicit(&w->runtime_enabled,memory_order_acquire)) {
             if((r=fx_card_boot_wait_ms(0,w->entry.period_ms))!=FX_OK)break;
             continue;
         }
@@ -116,12 +124,14 @@ static void run(void *context) {
         if(pacing!=FX_WORKER_CONTINUE && (r=fx_card_boot_wait_ms(0,pacing==FX_WORKER_YIELD?1u:w->entry.period_ms))!=FX_OK)break;
     }
     finish(w,r);
+    park_on_target();
 }
 
 FxResult fx_z63_worker_start(const FxDiscoveredModule *entry,uint32_t owner,uint32_t generation,FxZ63ModuleWorker **out) {
     if(!out || *out || !entry || !owner || owner>FX_MODULE_OWNER_LIMIT || !generation ||
        !entry->enabled || entry->entry_abi!=FX_MODULE_ENTRY_SERVICES || (entry->required&~FX_Z63_SDK_CAPS) ||
-       !fx_service_name(entry->file,sizeof(entry->file),1) || !entry->budget_ms || entry->budget_ms>100u ||
+       !fx_service_name(entry->file,sizeof(entry->file),1) || entry->file[NAME_BYTES-1u] ||
+       !entry->budget_ms || entry->budget_ms>100u ||
        entry->period_ms<10u || entry->period_ms>1000u)return FX_ARGUMENT;
     if(!fx_z63_port_can_start_workers())return FX_CAPABILITY;
     FxExecLayout layout;
@@ -134,6 +144,7 @@ FxResult fx_z63_worker_start(const FxDiscoveredModule *entry,uint32_t owner,uint
         memset(w,0,sizeof(*w));
         memset(scope,0,layout.bytes+4096u);
         w->entry=*entry;
+        atomic_store_explicit(&w->runtime_enabled,1u,memory_order_release);
         uint32_t caps=(entry->required|entry->optional)&FX_Z63_SDK_CAPS;
         r=fx_platform_init(&w->platform,fx_z63_sdk_platform(),owner,generation,caps);
         if(r==FX_OK)r=fx_z63_session_init_stacks(scope,layout.bytes+4096u,entry->bytes,entry->image_bytes,
@@ -194,4 +205,16 @@ int fx_z63_worker_snapshot(const FxZ63ModuleWorker *w, FxZ63DebugModule *out) {
     out->ui_puts = atomic_load_explicit(&w->ui_puts, memory_order_acquire);
     out->bytes = w->entry.bytes;
     return 1;
+}
+
+int fx_z63_worker_set_runtime_enabled(FxZ63ModuleWorker *w, uint32_t enabled) {
+    if (!w || atomic_load_explicit(&w->stop,memory_order_acquire) ||
+        atomic_load_explicit(&w->resume_uncertain,memory_order_acquire))
+        return 0;
+    atomic_store_explicit(&w->runtime_enabled,enabled?1u:0u,memory_order_release);
+    return 1;
+}
+
+uint32_t fx_z63_worker_runtime_enabled(const FxZ63ModuleWorker *w) {
+    return w?atomic_load_explicit(&w->runtime_enabled,memory_order_acquire):0u;
 }

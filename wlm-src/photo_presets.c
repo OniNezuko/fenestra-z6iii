@@ -116,6 +116,9 @@ int fenestra_module_entry(const FxModuleServices *base) {
                               FX_SDK_BINDING | FX_SDK_FILES;
     if ((api->capabilities & required) != required) return FX_CAPABILITY;
 
+    /* A hidden provider can deny OPEN. Leave the cached request idle until retry. */
+    static uint64_t retry_at;
+    if (api->time_ms < retry_at) return 0;
     if (client.pending) {
         FxServiceReply reply;
         int taken = b_take(&client, api, &reply);
@@ -124,6 +127,11 @@ int fenestra_module_entry(const FxModuleServices *base) {
         last_result = reply.result;
 
         if (phase == PH_OPEN_WAIT) {
+            if (reply.result == FX_CAPABILITY && !reply.value[0]) {
+                retry_at = api->time_ms + 5000u;
+                phase = PH_START;
+                return 0;
+            }
             if (reply.result != FX_OK || !reply.value[0]) return reply.result == FX_OK ? 4 : (int)reply.result;
             binding = reply.value[0];
             return submit_status(api, STATUS_BOOT);

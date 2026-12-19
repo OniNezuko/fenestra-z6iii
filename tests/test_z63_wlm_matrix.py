@@ -127,6 +127,7 @@ def _parse_opened_bindings(text: str, extra_macros: dict[str, str]) -> set[tuple
     return found
 
 
+@unittest.skipUnless(CARD_DIR.is_dir(), "requires built C2.01 card payload")
 class Z63WlmMatrixTests(unittest.TestCase):
     def test_all_15_wlm_manifests_and_headers_match_sources(self):
         self.assertEqual(len(WLM_SOURCES), 15)
@@ -296,6 +297,21 @@ static const FxNamedBinding *find_binding(const FxPlatform *p, const char *name)
     return NULL;
 }}
 
+static int ready_binding(const char *name) {{
+    static const char *const ready[] = {{
+        "camera.ai.model", "card.files", "camera.video.quality",
+        "camera.video.codec_nraw", "camera.sensor.window",
+        "camera.video.controls", "camera.video.codec_prores",
+        "camera.video.record_session", "camera.video.paired_exposure",
+        "camera.video.desqueeze",
+        "z63.debug.bridge"
+    }};
+    for (size_t i = 0u; i < sizeof(ready) / sizeof(ready[0]); ++i) {{
+        if (strcmp(name, ready[i]) == 0) return 1;
+    }}
+    return 0;
+}}
+
 int main(void) {{
     static const struct {{
         const char *name;
@@ -330,7 +346,7 @@ int main(void) {{
     owner.owner = 1u;
     uint64_t cookie = 0u;
 
-    /* 1. Boot defaults master switch ON -> all 15 WLM bindings resolve, fit caps, and attach/detach. */
+    /* 1. Boot defaults master ON -> only confirmed bindings attach; hidden shells fail closed. */
     assert(g_state.fenestra_adapter.gate.master_on == 1);
     for (size_t i = 0u; i < sizeof(expected) / sizeof(expected[0]); ++i) {{
         const FxNamedBinding *b = find_binding(p, expected[i].name);
@@ -338,7 +354,8 @@ int main(void) {{
         assert(b->kind == FX_BIND_DEVICE && b->abi == FX_CALL_DEVICE);
         assert(b->version == expected[i].version);
         assert((b->capabilities & ~expected[i].module_caps) == 0u);
-        assert(p->io.resource(p->io.context, FX_RESOURCE_ATTACH, b, &owner, (uint64_t)(i + 1u), &cookie, NULL, NULL) == FX_OK);
+        assert(p->io.resource(p->io.context, FX_RESOURCE_ATTACH, b, &owner, (uint64_t)(i + 1u), &cookie, NULL, NULL) ==
+               (ready_binding(b->name) ? FX_OK : FX_CAPABILITY));
         assert(p->io.resource(p->io.context, FX_RESOURCE_DETACH, b, &owner, (uint64_t)(i + 1u), &cookie, NULL, NULL) == FX_OK);
     }}
     for (size_t i = 0u; i < sizeof(compat) / sizeof(compat[0]); ++i) {{

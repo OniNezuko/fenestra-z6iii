@@ -131,7 +131,8 @@ static int bind_row(z63_extension_gate_t *gate, uint32_t index)
     void *handle = 0;
     int result;
 
-    if ((entry->desc.flags & Z63_EXT_FLAG_UI_ROW) == 0u) {
+    if ((entry->desc.flags & Z63_EXT_FLAG_HIDDEN) != 0u ||
+        (entry->desc.flags & Z63_EXT_FLAG_UI_ROW) == 0u) {
         return 0;
     }
     if (!gate->port.menu_register || !gate->port.menu_show) {
@@ -169,6 +170,12 @@ static int bind_row(z63_extension_gate_t *gate, uint32_t index)
 static int arm_entry(z63_extension_gate_t *gate, uint32_t index)
 {
     z63_extension_entry_t *entry = &gate->entries[index];
+    if ((entry->desc.flags & Z63_EXT_FLAG_HIDDEN) != 0u) {
+        entry->last_arm_result = Z63_GATE_OK;
+        entry->armed = 0u;
+        gate->armed_mask &= ~feature_bit(index);
+        return 0;
+    }
     int result = gate->port.feature_arm(gate->port.ctx, &entry->desc);
 
     entry->last_arm_result = result;
@@ -376,6 +383,9 @@ int z63_extension_gate_set_feature(z63_extension_gate_t *gate,
     if (index < 0) {
         return Z63_GATE_ERR_NOT_FOUND;
     }
+    if ((gate->entries[index].desc.flags & Z63_EXT_FLAG_HIDDEN) != 0u) {
+        return Z63_GATE_ERR_GATED;
+    }
     bit = feature_bit((uint32_t)index);
     if (((gate->enabled_mask & bit) != 0u ? 1 : 0) == want) {
         return Z63_GATE_OK;
@@ -469,6 +479,7 @@ int z63_extension_gate_feature_allowed(const z63_extension_gate_t *gate,
     for (uint32_t i = 0u; i < gate->count; ++i) {
         const z63_extension_entry_t *entry = &gate->entries[i];
         if (entry->registered && entry->armed &&
+            (entry->desc.flags & Z63_EXT_FLAG_HIDDEN) == 0u &&
             text_equal(entry->desc.id, id)) {
             return 1;
         }
@@ -485,6 +496,9 @@ int z63_extension_gate_feature_enabled(const z63_extension_gate_t *gate,
     }
     index = find_code(gate, id_code);
     if (index < 0) {
+        return 0;
+    }
+    if ((gate->entries[index].desc.flags & Z63_EXT_FLAG_HIDDEN) != 0u) {
         return 0;
     }
     return (gate->enabled_mask & feature_bit((uint32_t)index)) != 0u ? 1 : 0;

@@ -17,7 +17,7 @@ class Z63WorkerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT/'build', prefix='z63-worker-') as tmp:
             exe = Path(tmp)/'fixture.exe'
             subprocess.run([cc, '-std=c11', '-Wall', '-Wextra', '-Werror', '-Wconversion', '-Wshadow',
-                '-I', 'include', '-I', 'src/platform/z63_c201', 'src/platform/z63_c201/module_worker.c',
+                '-DFX_Z63_TEST_PARK', '-I', 'include', '-I', 'src/platform/z63_c201', 'src/platform/z63_c201/module_worker.c',
                 'src/memory.c', 'tests/z63_worker_fixture.c', '-o', str(exe)], cwd=ROOT, check=True, timeout=60)
             subprocess.run([str(exe)], check=True, timeout=10)
 

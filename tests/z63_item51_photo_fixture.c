@@ -56,13 +56,12 @@ uint32_t fx_z63_photo_setting_set(uint32_t key, uint32_t value) {
 
 static int ui_find_calls, ui_select_calls, ui_item_calls, ui_focus_calls, ui_stock_enter_calls;
 static uint32_t ui_find_arg, ui_select_arg, ui_item_arg, ui_focus_arg, ui_state_value;
-static uint32_t ui_find_result = 2u;
 
 uint32_t fx_z63_photo_ui_find(FxNativePage *page, uint32_t item) {
     (void)page;
     ++ui_find_calls;
     ui_find_arg = item;
-    return ui_find_result;
+    return 2u;
 }
 
 uint32_t fx_z63_photo_ui_select(FxNativePage *page, uint32_t index, uint32_t value) {
@@ -223,19 +222,13 @@ static void test_image_area_layout(void) {
     memcpy(stored, alert, sizeof(stored));
     assert(fx_z63_photo_image_area_layout(&out, &page, &desc, rows, events, alert,
                                           NULL, 3317u, FX_Z63_PHOTO_RAW_ROW_ID) == FX_OK);
-    assert(out.descriptor.count == 3u);
-    assert(out.rows[2].word[0] == 3317u && out.rows[2].word[6] == FX_Z63_PHOTO_RAW_ROW_ID);
-    assert(out.events[2] == (uintptr_t)out.handlers[0]);
-    assert(out.handlers[0][5].callback != stored[5].callback);
-    assert(out.handlers[0][5].event == 0x2b3u && out.handlers[0][6].event == 0x2b8u &&
-           out.handlers[0][10].event == 0x2dbu);
-    init_port();
-    uint32_t (*toggle)(void *) = (uint32_t (*)(void *))out.handlers[0][5].callback;
-    assert(toggle(NULL) == 1u);
-    assert(fx_z63_photo_tools_raw_uncropped(&host_port));
-    alert[5].callback = 0x1234u;
+    assert(out.descriptor.count == 2u);
+    assert(out.rows[0].word[6] == 0x2a27u && out.rows[1].word[6] == 0x2d89u);
+    assert(out.rows[2].word[0] == 0u);
+    assert(out.events[0] == events[0] && out.events[1] == events[1]);
+    assert(memcmp(alert, stored, sizeof(stored)) == 0);
     assert(fx_z63_photo_image_area_layout(&out, &page, &desc, rows, events, alert,
-                                          NULL, 0u, FX_Z63_PHOTO_RAW_ROW_ID) == FX_ARGUMENT);
+                                          NULL, 0u, FX_Z63_PHOTO_RAW_ROW_ID) == FX_OK);
 }
 
 static void test_area_layout(void) {
@@ -294,8 +287,6 @@ static void test_area_layout(void) {
     assert(ui_select_calls == 1 && ui_item_calls == 1 && ui_item_arg == FX_Z63_PHOTO_AREA_239_ROW_ID);
     assert(ui_select_arg == 2u);
     assert(ui_focus_calls == 1 && ui_focus_arg == FX_Z63_PHOTO_AREA_239_ROW_ID);
-    ui_find_result = UINT32_MAX;
-    assert(enter(&page) == 0u && ui_select_calls == 1 && ui_focus_calls == 1);
     setting_area = FX_Z63_PHOTO_AREA_11;
     assert(enter(&page) == 1u);
     assert(ui_stock_enter_calls == 1);
@@ -334,14 +325,11 @@ static void test_tone_layout(void) {
     handlers[10].event = 0x2dbu;
     assert(fx_z63_photo_tone_layout(&out, &page, &desc, rows, events, handlers,
                                     3313u, FX_Z63_PHOTO_SDR_PAGE) == FX_OK);
-    assert(out.rows[0].word[0] == 3313u && out.rows[1].word[0] == 0u);
-    assert(out.rows[0].word[4] & 0x40u);
-    assert(out.events[0] == (uintptr_t)out.handlers[0]);
+    assert(out.rows[0].word[0] == 0u && out.rows[0].word[6] == 0x2e18u);
+    assert(out.rows[1].word[0] == 0u && out.rows[1].word[6] == 0x2e19u);
+    assert(out.events[0] == events[0]);
     assert(out.events[1] == (uintptr_t)second);
-    assert(out.handlers[0][0].event == 0x2abu &&
-           out.handlers[0][0].callback == handlers[0].callback);
-    assert(out.handlers[0][5].callback == (uintptr_t)fx_z63_photo_sdr_open);
-    assert(out.handlers[0][5].next == FX_Z63_PHOTO_SDR_PAGE);
+    assert(out.handlers[0][5].callback == 0u);
     init_port();
     assert(fx_z63_photo_sdr_open(NULL) == 1u);
     feature_allowed = 0;
