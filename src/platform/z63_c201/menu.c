@@ -1810,6 +1810,7 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
     if (page == SETUP_PAGE) {
         FxZ63PortState *owner = fx_z63_port_state();
         if (owner) fx_z63_menu_install(owner);
+        if (menu_state()) fx_z63_ui_set_ready();   /* installed on first open: modules may go on */
         follow_headers(menu_state());
         return fx_z63_page_original(group, id);
     }
