@@ -1,4 +1,5 @@
 """Link the C2.01 Port against the unmodified shared Fenestra Core."""
+import re
 import json
 import struct
 import zlib
@@ -515,7 +516,7 @@ def wav_shutter_routes(original):
 
 
 def shutter_sound_cave(out, original):
-    """Links shutter_sound_cave.S at SHS_CAVE + 0x40 and returns the assembly
+    """Links shutter_sound/ (entry stubs and C handlers) at SHS_CAVE + 0x40 and returns the assembly
     rows the Port copies into that page at attach (wav_shutter.c)."""
     for name, site, before, _label, _resume in WAV_ENTRY_SITES:
         if int.from_bytes(original[site-BASE:site-BASE+4], 'little') != before:
@@ -523,12 +524,23 @@ def shutter_sound_cave(out, original):
     if any(original[WAV_SHS_CAVE-BASE:WAV_SHS_CAVE-BASE+0x1000]):
         raise ValueError(f'Z6III C2.01 shutter sound cave page {WAV_SHS_CAVE:#x} is not zero')
     resume = {label: at for _n, _s, _b, label, at in WAV_ENTRY_SITES}
-    obj, elf, script, raw = (out/f'shs_cave.{ext}' for ext in ('o', 'elf', 'ld', 'bin'))
-    run('clang', '--target=aarch64-none-elf', '-c', ROOT/'src/platform/z63_c201/shutter_sound_cave.S', '-o', obj)
+    src = ROOT/'src/platform/z63_c201/shutter_sound'
+    entry_obj, handler_obj, elf, script, raw = (out/f'shs_cave.{ext}' for ext in ('entry.o', 'handler.o', 'elf', 'ld', 'bin'))
+    run('clang', '--target=aarch64-none-elf', '-mgeneral-regs-only', '-c', src/'shs_entry.S', '-o', entry_obj)
+    run('clang', '--target=aarch64-none-elf', '-std=c11', '-Os', '-ffreestanding', '-fno-builtin',
+        '-mgeneral-regs-only', '-fno-stack-protector', '-fno-pic', '-mcmodel=tiny', '-fno-unwind-tables',
+        '-fno-asynchronous-unwind-tables', '-mstrict-align', '-ffixed-x18', '-fno-jump-tables',
+        '-Wall', '-Wextra', '-Werror', '-c', src/'shs_handler.c', '-o', handler_obj)
     script.write_text(f'API_NEXT = {resume["shs_api"]:#x};\nPCM_NEXT = {resume["shs_pcm"]:#x};\n'
-                      f'SECTIONS {{ . = {WAV_SHS_CAVE + 0x40:#x}; .cave : {{ *(.cave) }} '
-                      '/DISCARD/ : { *(.text) *(.data) *(.bss) } }\n', encoding='ascii')
-    run('ld.lld', '-T', script, obj, '-o', elf)
+                      f'SECTIONS {{ . = {WAV_SHS_CAVE + 0x40:#x}; .cave : {{ *(.cave) *(.cave.*) }} '
+                      '/DISCARD/ : { *(.text) *(.text.*) *(.data) *(.data.*) *(.bss) *(.bss.*) '
+                      '*(.comment) *(.note*) } }\n'
+                      'ASSERT(SIZEOF(.cave) <= 0xFC0, "shutter cave exceeds 0xFC0 bytes")\n', encoding='ascii')
+    run('ld.lld', '-T', script, '-nostdlib', '-static', '-e', 'shs_api', entry_obj, handler_obj, '-o', elf)
+    allocated = [m.group(1) for m in re.finditer(      # llvm-objdump -h: idx name size vma TEXT|DATA|BSS
+        r'^\s*\d+\s+(\S+)\s+[0-9a-f]+\s+[0-9a-f]+\s+(?:TEXT|DATA|BSS)', run('llvm-objdump', '-h', elf), re.M)]
+    if allocated != ['.cave']:
+        raise ValueError(f'shutter sound cave: allocated sections {allocated}, only .cave is copied')
     run('llvm-objcopy', '-O', 'binary', '-j', '.cave', elf, raw)
     blob = raw.read_bytes()
     labels = {}

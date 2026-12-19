@@ -37,6 +37,23 @@ class WavShutterTests(unittest.TestCase):
                                  text=True, timeout=30)
             self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 
+    def test_shutter_sound_handlers(self):
+        compiler = shutil.which("clang") or shutil.which("gcc")
+        self.assertIsNotNone(compiler, "Clang or GCC is required")
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="z63-shs-", dir=build) as temporary:
+            binary = Path(temporary) / "shs.exe"
+            built = subprocess.run(
+                [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-DSHS_HOST_TEST",
+                 "-I", "src/platform/z63_c201/shutter_sound", "tests/z63_shs_handler_host.c",
+                 "src/platform/z63_c201/shutter_sound/shs_handler.c", "-o", str(binary)],
+                cwd=ROOT, capture_output=True, text=True, timeout=120)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            ran = subprocess.run([str(binary)], cwd=ROOT, capture_output=True, text=True, timeout=30)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn("0 failed", ran.stdout)
+
     def test_preimage_audit_and_deferred_page(self):
         audit = preimages.audit_ranges()
         deferred_names = {entry["name"] for entry in audit["windows_deferred"]}

@@ -12,9 +12,6 @@ cleanup.wlm, vorient.wlm, guide.wlm, psmerge.wlm) are relicensed by their author
 under the same terms as the rest of this tree.
 
 Separately licensed files in this tree, derived from third-party GPL code:
-- src/platform/z63_c201/shutter_sound_cave.S (from z6iii-shutter-sound,
-  ported from GoldJohnKing's z8shuttersound, NikonFirmwarePatch):
-  GPL-3.0-or-later, as its SPDX line states.
 - src/platform/z63_c201/psmerge/engine/ (z8pixelshift, NikonFirmwarePatch):
   GPL-3.0-or-later, as its SPDX lines state.
 

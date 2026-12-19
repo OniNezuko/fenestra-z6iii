@@ -1,8 +1,9 @@
 /* Card WAV shutter sound: strict parse at selection, stock fallback on any
  * missing sink, busy state, or disabled gate.
  *
- * On the camera the clip is played by the PCM substitution handlers of the
- * camera-tested shutter.wlm (shutter_sound_cave.S). At attach the Port copies
+ * On the camera the clip is played by the PCM substitution handlers in
+ * shutter_sound/ (entry stubs and C handlers, behaviour as the camera-tested
+ * shutter.wlm, modes 0 and 4 only). At attach the Port copies
  * them into the kept cave page SHS_CAVE and writes a B over the first
  * instruction of the audio API and of the PCM submit function: the audio
  * driver calls those from tasks that may not map the Port's own memory, so the
@@ -47,7 +48,7 @@ extern uint32_t fx_z63_journal_native_write(int32_t, const void *, uint32_t,
 #define SHS_POOL_SIZE UINT64_C(0x40d32e44)  /* audio pool free bytes (pool) */
 #define SHS_POOL_ALLOC UINT64_C(0x40d32d00) /* audio pool allocate (bytes, pool) */
 
-typedef struct {                            /* offsets used by shutter_sound_cave.S */
+typedef struct {                            /* offsets used by shutter_sound/shs.h */
     uint32_t magic, mode, armed, cap;       /* mode 0 off, 4 full clip after the gap */
     uint8_t *pcm;                           /* 16: block + 0x840 */
     uint32_t bytes, api_hits, swaps, last_w1, last_w2, skips, calls, bps;
@@ -62,7 +63,7 @@ _Static_assert(__builtin_offsetof(FxZ63ShsState, pcm) == 16 &&
                __builtin_offsetof(FxZ63ShsState, bps) == 52 &&
                __builtin_offsetof(FxZ63ShsState, t1) == 56 &&
                __builtin_offsetof(FxZ63ShsState, call) == 64 &&
-               sizeof(FxZ63ShsState) == 0x840, "shutter_sound_cave.S layout");
+               sizeof(FxZ63ShsState) == 0x840, "shutter_sound/shs.h layout");
 
 /* Written by build_z63_card_port.py: the cave page, the two handler entries
  * (audio API, PCM submit) and the handler bytes linked at cave + 0x40. */

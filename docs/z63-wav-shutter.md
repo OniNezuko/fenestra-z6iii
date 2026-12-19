@@ -32,10 +32,14 @@ sink 回调验证 WAV 视图确实被送到播放边界。** 这是待硬件/音
 
 ## 播放（2026-12-19 起）
 
-真机播放来自 shutter.wlm（z6iii-shutter-sound）在相机上验收过的两段处理器，
-现在编进 Port（`src/platform/z63_c201/shutter_sound_cave.S`）：
+处理器在 `src/platform/z63_c201/shutter_sound/`：两段汇编入口（`shs_entry.S`）
+与 C 处理器（`shs_handler.c`，`shs.h`）。行为与在相机上验收过的 shutter.wlm
+（z6iii-shutter-sound）相同，只保留 Port 用到的模式 0（关）与 4（完整播放，
+连拍每张先停掉仍在播放的片段再重播）。2026-12-19 按书面行为规格重新编写
+（编写者未看过旧代码），以去掉源自 z8shuttersound 的 GPL 代码；宿主测试
+`tests/z63_shs_handler_host.c`（`tests.test_z63_wav_shutter` 运行它）。
 
-- 构建时 `build_z63_card_port.py` 把该文件单独链接到 `SHS_CAVE + 0x40`
+- 构建时 `build_z63_card_port.py` 把这两个文件链接到 `SHS_CAVE + 0x40`
   （`SHS_CAVE = 0x417fc000`，C2.01 EG 中全零的已映射代码页），字节嵌入 Port。
 - attach 时、模块启动之前，`fx_z63_wav_shutter_prepare` 用 Port 自有的
   `fx_z63_port_cave_write` / `fx_z63_port_text_word`（owner
