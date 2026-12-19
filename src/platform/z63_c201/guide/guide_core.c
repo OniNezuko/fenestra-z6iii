@@ -1,4 +1,4 @@
-/* "Handheld guide" for the Nikon Z6III, firmware C2.01. GPL-3.0-or-later.
+/* "Handheld guide" for the Nikon Z6III, firmware C2.01.
  *
  * Turns the guide (cave/gcave.c) on and off, shows what it has seen, and saves its last burst.
  * Part of the Fenestra native module guide.wlm (main.c gives the rows); the code below is that of the

@@ -1,4 +1,4 @@
-/* Handheld guide: the handlers. GPL-3.0-or-later.
+/* Handheld guide: the handlers.
  *
  * A square frame and a dot on the camera's screen layer. The dot is where the camera points now,
  * measured from where it pointed at the first shot of the burst; while it stays inside the frame

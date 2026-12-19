@@ -22,8 +22,8 @@
 
 ## 实现
 
-- 处理器 `src/platform/z63_c201/video_orient_cave.S`（GPL-3.0-or-later，矩阵来自
-  GoldJohnKing z8videoorientation）与 vorient.wlm 的逐条相同，只换了页面：
+- 处理器 `src/platform/z63_c201/video_orient_cave.S`（许可与 Fenestra 相同；三个矩阵是
+  ISO/IEC 14496-12 与 QuickTime 规定的标准 tkhd 旋转矩阵）与 vorient.wlm 的逐条相同，只换了页面：
   Port 自己的 `0x417fd000`（模块用 `0x41781000`）。
 - 挂钩点 `0x40ce5b70`（`tkhd` 矩阵拷贝的第一条指令 `sub sp, sp, #0x30`），
   构建时核对原厂字和页面全零，开机时再核对一次；不符则不挂钩，菜单不显示此行。

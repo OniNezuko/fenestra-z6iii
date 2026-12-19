@@ -1,4 +1,4 @@
-/* Menu background picture: one PNG made from rows of RGB pixels. SPDX-License-Identifier: MPL-2.0.
+/* Menu background picture: one PNG made from rows of RGB pixels.
  *
  * Included by tbg.c (the handlers) and by the PC test (camera/tests/tbg_png_test.c); the includer defines u8 and u32.
  * The PNG is 8-bit RGB, unfiltered, its row bytes in one stored (uncompressed) deflate block, so making it costs

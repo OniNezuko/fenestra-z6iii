@@ -6,10 +6,10 @@ theme_core 以 theme.wlm 形式在真机上验收过：图标、配色、布局�
 
 ## 来源
 
-主题加载器来自 z6iii-theme-loader（MPL-2.0），以源码形式收入
+主题加载器来自 z6iii-theme-loader，以源码形式收入
 `src/platform/z63_c201/theme/`（`theme/theme/*` 与 `theme/common/host.h`，
-未改动；许可证全文 `theme/LICENSE.MPL-2.0`）。这些文件保留 MPL-2.0，Port 的其余
-部分沿用本仓库许可。
+除许可证标记外未改动）。z6iii-theme-loader 仓库自身是 MPL-2.0；收入本仓库的这份由作者
+改为与 Fenestra 相同的许可（CC BY-NC-SA 4.0 加 `EXCEPTIONS.md` 的商业摄影例外）。
 
 - `theme_builtin_core.c`：只 `#include "theme/theme/theme_core.c"`，以放宽的警告
   选项单独编译。

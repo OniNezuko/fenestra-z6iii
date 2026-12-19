@@ -8,8 +8,8 @@ SD 卡，B: 显示“无卡”）。**尚未在真机上验证本 Port 构建**�
 
 ## 来源
 
-`src/platform/z63_c201/cleanup/cleanup_core.c` 与 `fw_sig.h` 来自 cleanup.wlm
-（GPL-3.0-or-later），未改动，以放宽的警告选项单独编译。`cleanup_builtin.c` 是 Port
+`src/platform/z63_c201/cleanup/cleanup_core.c` 与 `fw_sig.h` 来自 cleanup.wlm，
+除许可证标记外未改动（许可改为与 Fenestra 相同），以放宽的警告选项单独编译。`cleanup_builtin.c` 是 Port
 侧的工作任务与菜单状态。
 
 ## 行为

@@ -1,4 +1,4 @@
-/* What a feature needs from whatever loads it. GPL-3.0-or-later.
+/* What a feature needs from whatever loads it.
  *
  * The feature code (z63extra/z63extra_core.c, cleanup/cleanup_core.c) calls only this, plus the
  * firmware addresses it names itself. One adapter per loader fills the struct: nloader/host_nloader.h

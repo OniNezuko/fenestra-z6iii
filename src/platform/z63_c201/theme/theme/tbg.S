@@ -1,4 +1,4 @@
-/* Menu background picture: the handlers' entry points. SPDX-License-Identifier: MPL-2.0.
+/* Menu background picture: the handlers' entry points.
  *
  * The first instruction of each hooked spot becomes a branch here; each entry does its part, then runs the
  * replaced instruction and goes back. Nothing happens unless the theme in use has a picture: the state's

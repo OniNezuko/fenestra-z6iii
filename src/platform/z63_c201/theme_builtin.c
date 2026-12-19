@@ -1,5 +1,5 @@
 /* Built-in interface themes (界面风格): the theme loader of
- * z6iii-theme-loader (theme/theme_core.c, MPL-2.0, unchanged) run by the
+ * z6iii-theme-loader (theme/theme_core.c) run by the
  * Port instead of by theme.wlm.
  *
  * A worker task waits for the camera UI, lists A:\FENESTRA\THEMES\*.Z6T and

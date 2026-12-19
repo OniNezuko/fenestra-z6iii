@@ -1,4 +1,4 @@
-/* What a feature needs from whatever loads it. SPDX-License-Identifier: MPL-2.0.
+/* What a feature needs from whatever loads it.
  *
  * The feature code (theme/theme_core.c) calls only this, plus the firmware addresses it names itself.
  * One adapter per loader fills the struct: fenestra/main_fenestra.c does it for Fenestra. Porting to another

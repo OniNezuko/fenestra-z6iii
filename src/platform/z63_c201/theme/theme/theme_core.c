@@ -1,4 +1,4 @@
-/* Icon themes for the Nikon Z6III, firmware C2.01. SPDX-License-Identifier: MPL-2.0.
+/* Icon themes for the Nikon Z6III, firmware C2.01.
  *
  * The camera draws its icons (6,626 PNG images inside the firmware) through one table of
  * {flags, size, PNG address}. Table and images are in read-only memory, but the firmware reads the

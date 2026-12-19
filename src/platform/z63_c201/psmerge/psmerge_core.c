@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Tripod pixel-shift merge for the Nikon Z6III C2.01, built into the Fenestra C2.01 Port.
  * This is psmerge.wlm's main.c with only its module entry replaced (end of file): the Port's
  * psmerge_builtin.c provides the fxh_* host (psm_host.h) over the same card functions the module

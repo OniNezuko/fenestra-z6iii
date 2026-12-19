@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Built-in tripod pixel-shift merge (psmerge.wlm's engine) behind the Port's Retouch > pixel shift
  * merge page: two rows start a job (newest group / every unmerged group) and the Port's own
  * "merge selected" row gets it as its RAW backend. */

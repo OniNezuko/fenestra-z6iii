@@ -1,4 +1,4 @@
-/* Icon themes: the handler in the camera's icon-drawing function. SPDX-License-Identifier: MPL-2.0.
+/* Icon themes: the handler in the camera's icon-drawing function.
  *
  * 0x402f9350 draws one icon (w0 = icon number, x6 = its PNG). Its first instruction, sub sp, sp, #0x1b0,
  * is replaced by a branch to t_draw. When the theme program has asked for cache flushes (req != done in

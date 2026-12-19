@@ -2,7 +2,7 @@
  * (0x43aa8950) instead of through the palette variable (0xa0305f8d8) that everything else uses.
  * Their first instruction becomes a branch here, and these do the same through the variable, so a theme's
  * palette reaches them too. With the variable on the camera's own palette they give the same results.
- * Linked at 0x416fe200 (the theme page, after the icon handler). SPDX-License-Identifier: MPL-2.0.
+ * Linked at 0x416fe200 (the theme page, after the icon handler).
  *   0x406c89ac  w0 = colour number -> w0 = colour
  *   0x406c89c4  w0 = colour number, w1 = opacity (0..255; above 255: as it is) -> w0 = colour, opacity applied
  */

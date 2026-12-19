@@ -31,8 +31,8 @@
 
 ## 实现
 
-- 核心 `src/platform/z63_c201/guide/`（`guide_core.c`、`gstate.h`、`cave/`，
-  GPL-3.0-or-later）与 guide.wlm 逐字相同，`host.h` 为其接口。构建时用其自带的
+- 核心 `src/platform/z63_c201/guide/`（`guide_core.c`、`gstate.h`、`cave/`）
+  除许可证标记外与 guide.wlm 逐字相同（许可改为与 Fenestra 相同），`host.h` 为其接口。构建时用其自带的
   `gen.py` 从原厂 EG 镜像生成 `fw_guide.h` 与 `gcave_blob.h`；生成结果与模块构建逐字节相同。
 - `guide_builtin.c` 提供核心所需的接口：`A:\FENESTRA` 下的文件、等待、代码补丁
   （`fx_z63_port_patch`：固件代码中的每个字首次改动时记录原值，写回原值时释放；

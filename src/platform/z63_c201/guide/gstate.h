@@ -1,5 +1,4 @@
 /* State of the handheld guide, shared by the handlers in the code cave and the menu program.
- * GPL-3.0-or-later.
  *
  * It lives in the part of the camera's memory that the firmware never loads (0x41670000..0x41800000),
  * so it stays ours for as long as the handlers do: across the power switch, until the battery comes out.

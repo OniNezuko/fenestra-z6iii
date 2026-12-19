@@ -1,6 +1,6 @@
 /* Folder listing for the Z6III C2.01 plugins, through the firmware's file-service enumerator
  * (command 0x17, find-first/find-next, the same one Card Cleanup uses). It is called only while its
- * code still matches the stock C2.01 words. GPL-3.0-or-later. */
+ * code still matches the stock C2.01 words. */
 #include "fxdir.h"
 
 #define FW_ENUM 0x402e3cc4UL

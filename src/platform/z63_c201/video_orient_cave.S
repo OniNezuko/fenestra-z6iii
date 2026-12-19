@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Portrait video tag handler (Nikon Z6III C2.01), built into the Port from the
  * camera-tested vorient.wlm (z63-fenestra-plugins/vorient/cave.S). The Port
  * copies it to VO_CAVE + 0x40 at attach (video_orient.c); VO_CAVE..+0x40 holds
@@ -10,7 +9,8 @@
  * branches back to the second one (COPY_NEXT, set by the build).
  * Differences from the module: the page is 0x417fd000 (Port-owned; the module
  * used 0x41781000) and the magic word.
- * Matrices from GoldJohnKing z8videoorientation (GPL-3.0). */
+ * The three matrices are the standard tkhd rotations (ISO/IEC 14496-12 and the QuickTime file
+ * format: a, b, c, d, tx, ty in 16.16, u, v, w in 2.30). */
         .equ VO_CAVE,     0x417fd000
 
         .section .cave, "ax"

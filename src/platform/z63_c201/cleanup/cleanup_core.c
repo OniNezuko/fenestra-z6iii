@@ -1,4 +1,4 @@
-/* Card Cleanup for the Nikon Z6III, firmware C2.01 (Fenestra native module). GPL-3.0-or-later.
+/* Card Cleanup for the Nikon Z6III, firmware C2.01 (Fenestra native module).
  *
  * Deletes every file and folder on one card (A: CFexpress, B: SD), except these entries at its root:
  *   FENESTRA, NLOADER        plugin folders (Fenestra; the older NLoader), with everything in them

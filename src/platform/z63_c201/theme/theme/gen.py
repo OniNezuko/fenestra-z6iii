@@ -1,6 +1,5 @@
 """Generate tcave_blob.h (from out/tcave.elf + out/tcave.bin) and fw_theme.h (from the C2.01 EG image).
-usage: gen.py out/tcave.elf out/tcave.bin EG_IMAGE theme/ out/tpal.elf out/tpal.bin out/tbg.elf out/tbg.bin
-SPDX-License-Identifier: MPL-2.0"""
+usage: gen.py out/tcave.elf out/tcave.bin EG_IMAGE theme/ out/tpal.elf out/tpal.bin out/tbg.elf out/tbg.bin"""
 import sys, struct, zlib
 elf = open(sys.argv[1], 'rb').read(); blob = open(sys.argv[2], 'rb').read(); img = open(sys.argv[3], 'rb').read(); out = sys.argv[4]
 def symbols(elf):

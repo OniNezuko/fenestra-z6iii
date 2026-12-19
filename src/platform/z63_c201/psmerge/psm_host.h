@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* What the pixel-shift merge core (psmerge_core.c, from psmerge.wlm's main.c) needs from its host.
  * In psmerge.wlm these came from common/fxhost.c; in the Port, psmerge_builtin.c provides them over
  * the same card functions the module used. Paths without a drive are below A:\FENESTRA. */

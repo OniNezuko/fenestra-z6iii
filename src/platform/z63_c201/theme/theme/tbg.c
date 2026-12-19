@@ -1,4 +1,4 @@
-/* Menu background picture: the handlers' C part. SPDX-License-Identifier: MPL-2.0.
+/* Menu background picture: the handlers' C part.
  *
  * Linked with tbg.S where it runs (the page at 0x416fd000) and built with -mgeneral-regs-only, so the
  * firmware's floating-point registers are never touched here. No data of its own: the state words (tbg.h)

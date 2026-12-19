@@ -1,4 +1,4 @@
-/* Handheld guide: the three entry points in the code cave. GPL-3.0-or-later.
+/* Handheld guide: the three entry points in the code cave.
  *
  * Each firmware function below has its first instruction replaced by a branch to one of these. The
  * entry keeps every register the C code may change (x0-x18, x29, x30, the flags), calls the C handler,

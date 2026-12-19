@@ -1,4 +1,3 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Port host for the pixel-shift merge core (psmerge/psmerge_core.c, from psmerge.wlm). The fxh_*
  * functions below use the same card functions psmerge.wlm got through its bindings (sdk.c), with
  * the same path rules: reads anywhere on A:, writes only below A:\FENESTRA. The jobs run on the

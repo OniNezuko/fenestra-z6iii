@@ -1,5 +1,4 @@
 /* Menu background picture: what the camera program (theme_core.c) and the handlers (tbg.c, tbg.S) share.
- * SPDX-License-Identifier: MPL-2.0.
  *
  * The handlers live in one page of never-loaded memory, 0x416fd000 (the page below the icon handler's):
  * magic at +0, code from +0x40, the state words at +0xe00. Only the camera program writes tbl, body and the

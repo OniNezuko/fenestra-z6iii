@@ -1,4 +1,4 @@
-/* Folder listing for the Z6III C2.01 plugins. GPL-3.0-or-later. */
+/* Folder listing for the Z6III C2.01 plugins. */
 #ifndef FXDIR_H
 #define FXDIR_H
 #include <stdint.h>
