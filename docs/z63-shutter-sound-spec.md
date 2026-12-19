@@ -1,7 +1,7 @@
 # Shutter-sound handlers for the Fenestra C2.01 Port: behaviour specification
 
-This file is the only source for the implementation. It describes what the code must do, not how an
-earlier version did it. Write new code from it. Licence of the result: the Fenestra project licence
+This specification was the only source for the implementation in `src/platform/z63_c201/shutter_sound/`.
+It describes what the code must do, not how an earlier version did it. Licence of the result: the Fenestra project licence
 (CC BY-NC-SA 4.0 with the photography exception); no licence line is needed in the files.
 
 ## 1. What the handlers are for
@@ -148,8 +148,8 @@ When changing w1/w2, write them as 32-bit values (the upper halves of x1/x2 beco
 
 ## 6. Build and integration facts
 
-- Toolchain: clang `--target=aarch64-none-elf`, `ld.lld`, `llvm-objcopy`, `llvm-nm` (LLVM is in
-  `C:\Users\AIPC\scoop\apps\llvm\current\bin`). C: `-std=c11 -Os -ffreestanding -fno-builtin
+- Toolchain: clang `--target=aarch64-none-elf`, `ld.lld`, `llvm-objcopy`, `llvm-nm`.
+  C: `-std=c11 -Os -ffreestanding -fno-builtin
   -mgeneral-regs-only -fno-stack-protector -fno-pic -mcmodel=tiny -fno-unwind-tables
   -fno-asynchronous-unwind-tables -mstrict-align` (absolute addresses are reached with constants;
   everything is within ±1 MiB of the cave except the firmware addresses, which must be called through
