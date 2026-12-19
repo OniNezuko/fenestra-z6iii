@@ -548,7 +548,7 @@ def shutter_sound_cave(out, original):
     return rows
 
 
-VO_CAVE = 0x417f1000
+VO_CAVE = 0x417fd000   # 0x417e0000..0x417fa000 is the handheld guide's
 VO_SITE, VO_SITE_STOCK = 0x40ce5b70, 0xd100c3ff     # tkhd matrix copy: sub sp, sp, #0x30
 
 
@@ -611,6 +611,29 @@ def theme_generate(out, firmware):
     run('llvm-objcopy', '-O', 'binary', '--only-section=.bgc', gen/'tbg.elf', gen/'tbg.bin')
     run(sys.executable, '-I', src/'gen.py', gen/'tcave.elf', gen/'tcave.bin', firmware, gen,
         gen/'tpal.elf', gen/'tpal.bin', gen/'tbg.elf', gen/'tbg.bin')
+    return gen
+
+
+GUIDE_DIR = 'src/platform/z63_c201/guide'
+
+
+def guide_generate(out, firmware):
+    """Builds the handheld guide's cave (linked at 0x417e0040) and writes
+    gcave_blob.h and fw_guide.h from the stock image with the guide's own
+    gen.py, as guide.wlm's gen.sh does."""
+    gen = out/'guide_gen'
+    gen.mkdir(exist_ok=True)
+    src = ROOT/GUIDE_DIR
+    gc = ('clang', '--target=aarch64-none-elf', '-march=armv8-a', '-mgeneral-regs-only',
+          '-mstrict-align', '-mno-outline-atomics', '-ffreestanding', '-fno-builtin', '-fno-common',
+          '-fno-stack-protector', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '-fno-pic',
+          '-fno-jump-tables', '-mcmodel=small', '-Os', '-Wall', '-Wextra', f'-I{src}')
+    run(*gc, '-c', src/'cave'/'gcave_entry.S', '-o', gen/'gcave_entry.o')
+    run(*gc, '-c', src/'cave'/'gcave.c', '-o', gen/'gcave_c.o')
+    run('ld.lld', '-T', src/'cave'/'gcave.ld', '-e', '0', '-o', gen/'gcave.elf',
+        gen/'gcave_entry.o', gen/'gcave_c.o')
+    run('llvm-objcopy', '-O', 'binary', '--only-section=.cave', gen/'gcave.elf', gen/'gcave.bin')
+    run(sys.executable, '-I', src/'cave'/'gen.py', gen/'gcave.elf', gen/'gcave.bin', firmware, gen)
     return gen
 
 
@@ -841,6 +864,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         'src/platform/z63_c201/wav_shutter.c',
         'src/platform/z63_c201/theme_builtin.c',
         'src/platform/z63_c201/cleanup_builtin.c',
+        'src/platform/z63_c201/guide_builtin.c',
         'src/platform/z63_c201/video_orient.c',
         'src/platform/z63_c201/sound_layout.c',
         'src/platform/z63_c201/item51_runtime.c',
@@ -901,6 +925,11 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
     # The card cleanup core (camera-tested in cleanup.wlm) is built unchanged too.
     port_objects = (*port_objects, *compile_pie_sources(
         out, 'cleanup', ('src/platform/z63_c201/cleanup/cleanup_core.c',), timeout=timeout,
+        cflags=('-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
+    # The handheld guide's core (camera-tested in guide.wlm) is built unchanged too.
+    port_objects = (*port_objects, *compile_pie_sources(
+        out, 'guide', ('src/platform/z63_c201/guide/guide_core.c',),
+        include_dirs=(ROOT/GUIDE_DIR, guide_generate(out, firmware)), timeout=timeout,
         cflags=('-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
     iat_source, imported_core_syms = build_port_iat_source(out, core['exports'], port_objects)
     iat_objects = compile_pie_sources(out, 'iat', (iat_source,), timeout=timeout)

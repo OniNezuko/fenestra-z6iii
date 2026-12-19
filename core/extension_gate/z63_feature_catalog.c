@@ -196,6 +196,13 @@ static const z63_extension_desc_t k_catalog[Z63_FEATURE_CATALOG_COUNT] = {
         Z63_EXT_FLAG_UI_ROW,
         Z63_MENU_AREA_VIDEO, 0u, 60, 0x4913u, 0x4a13u, 0x4b13u,
         Z63_CATEGORY_VIDEO
+    },
+    {
+        Z63_FEATURE_HANDHELD_GUIDE, "handheld_guide", "camera.shooting.handheld_guide",
+        "setup.shooting.handheld_guide", Z63_EXT_KIND_PROVIDER,
+        Z63_EXT_FLAG_UI_ROW,
+        Z63_MENU_AREA_SETUP, 690u, 130, 0x4914u, 0x4a14u, 0x4b14u,
+        Z63_CATEGORY_PHOTO
     }
 };
 

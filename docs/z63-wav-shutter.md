@@ -36,7 +36,7 @@ sink 回调验证 WAV 视图确实被送到播放边界。** 这是待硬件/音
 现在编进 Port（`src/platform/z63_c201/shutter_sound_cave.S`）：
 
 - 构建时 `build_z63_card_port.py` 把该文件单独链接到 `SHS_CAVE + 0x40`
-  （`SHS_CAVE = 0x417f0000`，C2.01 EG 中全零的已映射代码页），字节嵌入 Port。
+  （`SHS_CAVE = 0x417fc000`，C2.01 EG 中全零的已映射代码页），字节嵌入 Port。
 - attach 时、模块启动之前，`fx_z63_wav_shutter_prepare` 用 Port 自有的
   `fx_z63_port_cave_write` / `fx_z63_port_text_word`（owner
   `FX_Z63_PORT_OWNER`，模块无法占用同一页或同一字）写入处理器，再在音频 API
@@ -47,6 +47,9 @@ sink 回调验证 WAV 视图确实被送到播放边界。** 这是待硬件/音
   拷入音频池中的状态块（`0x40d32d00` 分配），处理器在原厂快门 PCM 处换成该
   剪辑：间隔 50 ms 后完整播放；连拍每帧打断仍在播放的剪辑并从头播放。
 - 选择保存在 `A:\FENESTRA\SND\SHUT.CFG`（一个数字），开机恢复。
+- 在 Fenestra › 系统与调试 关闭后再打开（同一次开机内）：重新挂钩并载入保存的
+  声音（2026-12-19 新增；此前需要重新开机）。卡上有 `PLUGINS\shutter.wlm` 时不挂钩，
+  这项检查在卡挂载后才做。
   文件以打开方式 `0x301` 写入（2026-12-19 修正）：原先的 `0x101` 能新建文件，
   但文件已存在时从菜单写不进去，之后的选择不会保存（QEMU 中确认：改为 `0x301`
   后 `SHUT.CFG` 由 1 变为 2）。

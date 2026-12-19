@@ -8,10 +8,10 @@
  * A single B over the first instruction of the tkhd matrix copy 0x40ce5b70
  * (sub sp,sp,#0x30) reaches vo_copy; it runs that instruction itself and
  * branches back to the second one (COPY_NEXT, set by the build).
- * Differences from the module: the page is 0x417f1000 (Port-owned; the module
+ * Differences from the module: the page is 0x417fd000 (Port-owned; the module
  * used 0x41781000) and the magic word.
  * Matrices from GoldJohnKing z8videoorientation (GPL-3.0). */
-        .equ VO_CAVE,     0x417f1000
+        .equ VO_CAVE,     0x417fd000
 
         .section .cave, "ax"
         .globl vo_mats
@@ -35,7 +35,7 @@ vo_copy:
         movk x17, #0x40cf, lsl #16
         cmp  x16, x17                   /* 0x40ce5c60 returns to the video tkhd site */
         b.ne 9f
-        mov  x16, #0x1000
+        mov  x16, #0xd000
         movk x16, #0x417f, lsl #16      /* VO_CAVE */
         ldr  w17, [x16, #12]
         cbz  w17, 9f

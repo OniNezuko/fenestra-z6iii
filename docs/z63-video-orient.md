@@ -24,8 +24,11 @@
 
 - 处理器 `src/platform/z63_c201/video_orient_cave.S`（GPL-3.0-or-later，矩阵来自
   GoldJohnKing z8videoorientation）与 vorient.wlm 的逐条相同，只换了页面：
-  Port 自己的 `0x417f1000`（模块用 `0x41781000`）。
+  Port 自己的 `0x417fd000`（模块用 `0x41781000`）。
 - 挂钩点 `0x40ce5b70`（`tkhd` 矩阵拷贝的第一条指令 `sub sp, sp, #0x30`），
   构建时核对原厂字和页面全零，开机时再核对一次；不符则不挂钩，菜单不显示此行。
 - 页面 `+0x0c` 为方向字，`+0x10` 为 `FXV1`；处理器从 `+0x40` 开始。
 - 卡上仍有 `PLUGINS\vorient.wlm` 时内置功能不启用（同一挂钩点只留一个）。
+- 开机时 Fenestra 的开关可能先于 Port 的准备步骤生效，所以两处都先做同一个检查
+  （卡上有无模块、读取 `VORIENT.CFG`），卡未挂载前不做决定。开机时关闭、之后再
+  打开时也会挂上（2026-12-19 修正）。

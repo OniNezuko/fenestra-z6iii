@@ -111,16 +111,29 @@ static void vo_save(uint32_t mode)
 }
 #endif
 
-void fx_z63_video_orient_prepare(FxZ63PortState *port)
-{
 #if defined(__aarch64__)
-    if (!port)
-        return;
+static _Atomic uint32_t vo_checked;           /* 1 card checked, 2 the module is there */
+
+/* Once per power-on, before anything is installed: is vorient.wlm on the
+ * card (then it keeps the site), and the saved mode. The gate's arm can run
+ * before prepare, so both call this. */
+extern int fx_card_port_card_mounted(void);
+
+/* from_arm: before the card is mounted the answer is "not yet" (prepare
+ * decides later); prepare itself checks as it always did. */
+static int vo_card_checked(int from_arm)
+{
+    uint32_t c = atomic_load_explicit(&vo_checked, memory_order_acquire);
+    if (c)
+        return c == 1u;
+    if (from_arm && !fx_card_port_card_mounted())
+        return 0;
     int fd = fx_card_boot_open(0, VO_MODULE_PATH, FX_TEXT_READ);
     if (fd >= 0) {
         (void)fx_card_boot_close(0, fd);
         atomic_store_explicit(&vo_state, FX_Z63_VO_MODULE, memory_order_release);
-        return;
+        atomic_store_explicit(&vo_checked, 2u, memory_order_release);
+        return 0;
     }
     fd = fx_card_boot_open(0, VO_CFG_PATH, FX_TEXT_READ);
     if (fd >= 0) {
@@ -131,6 +144,16 @@ void fx_z63_video_orient_prepare(FxZ63PortState *port)
         if (rc == 0u && got == 1u && digit >= '0' && digit < '0' + (char)FX_Z63_VO_COUNT)
             atomic_store_explicit(&vo_mode, (uint32_t)(digit - '0'), memory_order_release);
     }
+    atomic_store_explicit(&vo_checked, 1u, memory_order_release);
+    return 1;
+}
+#endif
+
+void fx_z63_video_orient_prepare(FxZ63PortState *port)
+{
+#if defined(__aarch64__)
+    if (!port || !vo_card_checked(0))
+        return;
     if (fx_z63_video_orient_allowed(port))
         (void)vo_install();
 #else
@@ -143,7 +166,10 @@ void fx_z63_video_orient_prepare(FxZ63PortState *port)
 void fx_z63_video_orient_arm(FxZ63PortState *port)
 {
 #if defined(__aarch64__)
-    if (port && atomic_load_explicit(&vo_state, memory_order_acquire) == FX_Z63_VO_UNHOOKED) {
+    uint32_t state = atomic_load_explicit(&vo_state, memory_order_acquire);
+    /* Unhooked by a rollback, or never installed because it was off at power-on. */
+    if (port && (state == FX_Z63_VO_UNHOOKED || state == FX_Z63_VO_NOT_STARTED) &&
+        vo_card_checked(1)) {
         atomic_store_explicit(&vo_state, FX_Z63_VO_NOT_STARTED, memory_order_release);
         (void)vo_install();
     }

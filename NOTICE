@@ -16,6 +16,8 @@ Separately licensed files in this tree:
   header states.
 - src/platform/z63_c201/video_orient_cave.S (from vorient.wlm; matrices from
   z8videoorientation): GPL-3.0-or-later, as its SPDX line states.
+- src/platform/z63_c201/guide/ (from guide.wlm): GPL-3.0-or-later, as its
+  headers state.
 
 No rights to Nikon or RED firmware, trademarks, or third-party materials are
 granted by this project.

@@ -29,6 +29,12 @@ void fx_z63_module_row_press(uint32_t row);
 FxResult fx_z63_port_cave_write(uint64_t address, const void *data, uint32_t bytes);
 FxResult fx_z63_port_text_word(uint64_t address, uint32_t expect, uint32_t want);
 void fx_z63_port_text_restore(uint64_t address);
+/* For a built-in feature whose core writes code itself (the handheld guide):
+ * `count` words at `address`, all inside one 64-byte line. In the cave they
+ * are written as they are; in firmware text each word is recorded the first
+ * time it changes and its slot is freed when it is written back to the
+ * recorded original. FX_OK or a negative FxResult. */
+FxResult fx_z63_port_patch(uint64_t address, const uint32_t *words, uint32_t count);
 
 /* activation.c: 1 when `owner` names a published resident in LOADING/RUNNING. */
 int fx_z63_resident_owner_live(uint32_t owner);

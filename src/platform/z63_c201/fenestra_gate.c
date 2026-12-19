@@ -11,6 +11,7 @@
 #include "wav_shutter.h"
 #include "theme_builtin.h"
 #include "video_orient.h"
+#include "guide_builtin.h"
 #include "z63_feature_catalog.h"
 #include "fenestra_memory.h"
 #include "../../card_boot_native.h"
@@ -109,6 +110,10 @@ static int host_feature_arm(void *ctx, const z63_extension_desc_t *desc)
         fx_z63_theme_arm(port);
     if (desc->id_code == Z63_FEATURE_VIDEO_ORIENT)
         fx_z63_video_orient_arm(port);
+    if (desc->id_code == Z63_FEATURE_HANDHELD_GUIDE)
+        fx_z63_guide_arm(port);
+    if (desc->id_code == Z63_FEATURE_WAV_SHUTTER)
+        fx_z63_wav_shutter_arm(port);
     if (desc->id_code == Z63_FEATURE_PRO_RES_CTRL) {
 #if FX_Z63_PRO_RES_WRITER
         fx_z63_prores_writer_probe(port);
@@ -220,6 +225,9 @@ static int host_feature_rollback(void *ctx, const z63_extension_desc_t *desc)
         break;
     case Z63_FEATURE_WAV_SHUTTER:
         fx_z63_wav_shutter_rollback(port);
+        break;
+    case Z63_FEATURE_HANDHELD_GUIDE:
+        fx_z63_guide_rollback(port);
         break;
     case Z63_FEATURE_VIDEO_ORIENT:
         fx_z63_video_orient_rollback(port);

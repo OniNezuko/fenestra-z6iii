@@ -213,6 +213,50 @@ void fx_z63_port_text_restore(uint64_t address) {
     lock_drop();
 }
 
+FxResult fx_z63_port_patch(uint64_t address, const uint32_t *words, uint32_t count) {
+    if (!words || !count || count > 16u || (address & 3u) || count * 4u > UINT64_MAX - address)
+        return FX_ARGUMENT;
+    uint64_t end = address + count * 4u;
+    if ((address & ~UINT64_C(63)) != ((end - 1u) & ~UINT64_C(63))) return FX_BOUNDS;
+    if (address >= CAVE_BEGIN && end <= CAVE_END)
+        return fx_z63_port_cave_write(address, words, count * 4u);
+    if (address < TEXT_BEGIN || end > TEXT_END) return FX_BOUNDS;
+    if (fx_card_port_route_overlaps((uintptr_t)address, count * 4u)) return FX_CAPABILITY;
+    if (!lock_take(200u)) return FX_BUSY;
+    FxResult result = FX_OK;
+    uintptr_t view = identity_view((uintptr_t)address);
+    if (!view) result = FX_CAPABILITY;
+    uint32_t needed = 0u, free_slots = 0u;
+    for (uint32_t k = 0u; result == FX_OK && k < WORD_SLOTS; ++k) if (!words_table[k].owner) ++free_slots;
+    for (uint32_t i = 0u; result == FX_OK && i < count; ++i) {
+        PatchWord *w = find_word(address + 4u * i);
+        uint32_t current = ((volatile uint32_t *)view)[i];
+        if (w && w->owner != FX_Z63_PORT_OWNER) result = FX_BUSY;
+        else if (w && current != w->value) result = FX_STALE;     /* someone else wrote it since */
+        else if (!w && current != words[i]) ++needed;
+    }
+    if (result == FX_OK && needed > free_slots) result = FX_BUDGET;
+    for (uint32_t i = 0u; result == FX_OK && i < count; ++i) {
+        uint64_t at = address + 4u * i;
+        PatchWord *w = find_word(at);
+        uint32_t current = ((volatile uint32_t *)view)[i];
+        if (w && words[i] == w->original) *w = (PatchWord){0};
+        else if (w) w->value = words[i];
+        else if (current != words[i]) {
+            for (uint32_t k = 0u; k < WORD_SLOTS; ++k) {
+                if (words_table[k].owner) continue;
+                words_table[k] = (PatchWord){at, FX_Z63_PORT_OWNER, current, words[i], 0u};
+                break;
+            }
+        }
+        if (current != words[i])
+            atomic_store_explicit((_Atomic uint32_t *)(view + 4u * i), words[i], memory_order_relaxed);
+    }
+    if (result == FX_OK) sync_code(view, count * 4u);
+    lock_drop();
+    return result;
+}
+
 /* Returns 1 when the owner holds nothing any more. */
 static int release_locked(uint32_t owner) {
     int clean = 1, touched = 0;

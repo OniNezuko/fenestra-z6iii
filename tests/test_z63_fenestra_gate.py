@@ -68,6 +68,7 @@ class Z63FenestraGateTests(unittest.TestCase):
             "src/platform/z63_c201/theme_builtin.c",
             "src/platform/z63_c201/cleanup_builtin.c",
             "src/platform/z63_c201/video_orient.c",
+            "src/platform/z63_c201/guide_builtin.c",
             "src/platform/z63_c201/ai_models.c",
             "src/platform/z63_c201/ai_menu.c",
             "src/platform/z63_c201/nefx_merge_core.c",

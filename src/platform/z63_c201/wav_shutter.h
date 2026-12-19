@@ -43,6 +43,7 @@ static inline void fx_z63_wav_shutter_init(FxZ63WavShutter *state)
 int fx_z63_wav_shutter_allowed(const struct FxZ63PortState *port);
 uint32_t fx_z63_wav_shutter_selected(const struct FxZ63PortState *port);
 int fx_z63_wav_shutter_select(struct FxZ63PortState *port, uint32_t preset);
+void fx_z63_wav_shutter_arm(struct FxZ63PortState *port);
 void fx_z63_wav_shutter_rollback(struct FxZ63PortState *port);
 void fx_z63_wav_shutter_bind_sink(FxZ63WavShutterSink sink);
 /* Attach, before modules start: installs the handlers when the feature is on. */

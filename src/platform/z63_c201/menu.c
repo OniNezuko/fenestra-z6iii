@@ -13,6 +13,7 @@
 #include "theme_builtin.h"
 #include "cleanup_builtin.h"
 #include "video_orient.h"
+#include "guide_builtin.h"
 #include "sound_layout.h"
 #include "item51_runtime.h"
 #include "nlog_nr_runtime.h"
@@ -52,6 +53,7 @@ enum {
     THEME_PAGE = 0x7012u,              /* Setup > 界面风格: the themes on the card */
     CLEANUP_PAGE = 0x7013u,            /* Setup > 清理存储卡 */
     ORIENT_OPTION_PAGE = 0x700Eu,      /* Video > 竖拍视频 */
+    GUIDE_PAGE = 0x700Fu,              /* Setup > 手持引导 */
     STOCK_ROWS = 50u,
     MONITOR_STOCK_ROWS = FX_Z63_MONITOR_STOCK_ROWS,
     MONITOR_BL_ROW = 29u,
@@ -136,10 +138,16 @@ enum {
     ORIENT_TITLE_TEXT,
     ORIENT_OPT_TEXT,
     ORIENT_TEXT_END = ORIENT_OPT_TEXT + FX_Z63_VO_COUNT,
+    GUIDE_TITLE_TEXT = ORIENT_TEXT_END,
+    GUIDE_ONOFF_TEXT,
+    GUIDE_PS_TEXT,
+    GUIDE_SAVE_TEXT,
+    GUIDE_STATUS_TEXT,
+    GUIDE_TEXT_END,
     TEXT_BANK_END = 3660u,
 };
 _Static_assert(VIDEO_HELP_END <= FX_Z63_PIXEL_TEXT_BASE, "module row and video help text IDs are free");
-_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && ORIENT_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
+_Static_assert(VIDEO_HELP_END <= THEME_TITLE_TEXT && GUIDE_TEXT_END <= FX_Z63_PIXEL_TEXT_BASE,
                "theme text IDs are free");
 _Static_assert(MODULE_PAGE_BASE + FX_Z63_MODULE_ROW_OWNERS <= 0x7020u, "module page IDs are free");
 _Static_assert(OG_OPT_TEXT == DESQ_OPT_TEXT + 8u, "Open Gate text IDs follow Desqueeze");
@@ -227,6 +235,10 @@ typedef struct {
     FxNativeMenu cleanup_menu;
     uint32_t cleanup_built;
     uint16_t cleanup_text[3][56];
+    /* Setup > 手持引导: fixed rows, built once; the texts follow the worker. */
+    FxNativeMenu guide_menu;
+    uint32_t guide_built;
+    uint16_t guide_text[2][72];
     uintptr_t page_callbacks[5];
     uint32_t video_installed, monitor_installed, bl_installed;
     uint32_t video_feature_mask, monitor_feature_mask;
@@ -680,6 +692,7 @@ FEATURE_TOGGLE(toggle_cfgmenu, Z63_FEATURE_CFGMENU)
 FEATURE_TOGGLE(toggle_theme, Z63_FEATURE_THEME)
 FEATURE_TOGGLE(toggle_card_cleanup, Z63_FEATURE_CARD_CLEANUP)
 FEATURE_TOGGLE(toggle_video_orient, Z63_FEATURE_VIDEO_ORIENT)
+FEATURE_TOGGLE(toggle_handheld_guide, Z63_FEATURE_HANDHELD_GUIDE)
 FEATURE_TOGGLE(toggle_compose, Z63_FEATURE_COMPOSE)
 FEATURE_TOGGLE(toggle_false_color, Z63_FEATURE_FALSE_COLOR)
 FEATURE_TOGGLE(toggle_gyro_gcsv, Z63_FEATURE_GYRO_GCSV)
@@ -798,6 +811,7 @@ static uintptr_t feature_toggle_action(uint32_t id_code) {
     case Z63_FEATURE_THEME: return (uintptr_t)toggle_theme;
     case Z63_FEATURE_CARD_CLEANUP: return (uintptr_t)toggle_card_cleanup;
     case Z63_FEATURE_VIDEO_ORIENT: return (uintptr_t)toggle_video_orient;
+    case Z63_FEATURE_HANDHELD_GUIDE: return (uintptr_t)toggle_handheld_guide;
     default: return 0u;
     }
 }
@@ -894,9 +908,10 @@ static void sync_setup_rows(FxZ63Menu *state) {
         state->rows[row_idx].word[0] = slot->dense_text_id;
         state->rows[row_idx].word[2] = 65535u;
         state->rows[row_idx].word[6] = slot->desc.row_id;
-        /* 界面风格 and 清理存储卡 open their own pages; other rows act in place. */
+        /* 界面风格, 清理存储卡 and 手持引导 open their own pages; other rows act in place. */
         uint32_t own = slot->desc.id_code == Z63_FEATURE_THEME ? THEME_PAGE
-                     : slot->desc.id_code == Z63_FEATURE_CARD_CLEANUP ? CLEANUP_PAGE : 0u;
+                     : slot->desc.id_code == Z63_FEATURE_CARD_CLEANUP ? CLEANUP_PAGE
+                     : slot->desc.id_code == Z63_FEATURE_HANDHELD_GUIDE ? GUIDE_PAGE : 0u;
         if (fx_native_menu_link(state->ext_events[i], state->navigation,
                                 state->nav_terminal, state->select_events,
                                 own ? (uintptr_t)handled : (uintptr_t)ext_row_select,
@@ -1208,6 +1223,35 @@ static FxNativePage *cleanup_page_lookup(FxZ63Menu *state) {
         return 0;
     state->cleanup_built = 1u;
     return &state->cleanup_menu.page;
+}
+
+/* Setup > 手持引导. Presses wait up to ~4 s for the worker (switching the
+ * stabiliser chip takes a moment), so the page redraws with the result. */
+static uint32_t guide_toggle_press(void *context) {
+    (void)context; fx_z63_guide_press_toggle(4000u); return 1u;
+}
+static uint32_t guide_ps_press(void *context) {
+    (void)context; fx_z63_guide_press_ps(4000u); return 1u;
+}
+static uint32_t guide_save_press(void *context) {
+    (void)context; fx_z63_guide_press_save(4000u); return 1u;
+}
+
+static FxNativePage *guide_page_lookup(FxZ63Menu *state) {
+    if (state->guide_built) return &state->guide_menu.page;
+    FxNativeEntry entries[] = {
+        {GUIDE_ONOFF_TEXT, 0x7f25u, 0u, 0u, (uintptr_t)guide_toggle_press, GUIDE_PAGE},
+        {GUIDE_PS_TEXT, 0x7f26u, 0u, 0u, (uintptr_t)guide_ps_press, GUIDE_PAGE},
+        {GUIDE_SAVE_TEXT, 0x7f27u, 0u, 0u, (uintptr_t)guide_save_press, GUIDE_PAGE},
+        {GUIDE_STATUS_TEXT, 0x7f28u, 0u, 0u, (uintptr_t)handled, GUIDE_PAGE},
+        {BACK_TEXT, 0x7f29u, 0u, 0u, (uintptr_t)handled, SETUP_PAGE},
+    };
+    memset(&state->guide_menu, 0, sizeof(state->guide_menu));
+    if (!build_entries(state, &state->guide_menu, GUIDE_PAGE, GUIDE_TITLE_TEXT, entries,
+                       (uint32_t)(sizeof(entries) / sizeof(entries[0])), SETUP_PAGE))
+        return 0;
+    state->guide_built = 1u;
+    return &state->guide_menu.page;
 }
 
 static int modules_page(uint32_t page) {
@@ -1980,7 +2024,7 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
          page == DESQ_OPTION_PAGE || page == VIDEO_FILE || page == VIDEO_TONE ||
          page == NLONR_OPTION_PAGE || page == VA_OPTION_PAGE || page == ORIENT_OPTION_PAGE ||
          page == BL_OPTION_PAGE || page == FRAME_PAGE_ID || modules_page(page) ||
-         page == THEME_PAGE || page == CLEANUP_PAGE ||
+         page == THEME_PAGE || page == CLEANUP_PAGE || page == GUIDE_PAGE ||
          page == FX_Z63_AI_MODEL_PAGE ||
          page == FX_Z63_AF_OVERLAY_PAGE ||
          page == FX_Z63_PIXEL_RETOUCH_PAGE || page == FX_Z63_PIXEL_PAGE ||
@@ -2008,6 +2052,10 @@ FxNativePage *fx_z63_menu_page(uint32_t group, uint32_t id) {
             return theme_page_lookup(state);
         if (page == CLEANUP_PAGE && fx_z63_cleanup_allowed(state->owner)) {
             FxNativePage *built = cleanup_page_lookup(state);
+            if (built) return built;
+        }
+        if (page == GUIDE_PAGE && fx_z63_guide_allowed(state->owner)) {
+            FxNativePage *built = guide_page_lookup(state);
             if (built) return built;
         }
         if (page == SYSTEM_CATEGORY_PAGE) {
@@ -2175,6 +2223,7 @@ static const uint16_t *ext_feature_label(uint32_t id_code, uint32_t li) {
         [Z63_FEATURE_THEME]           = {u"界面风格",       u"介面風格"},
         [Z63_FEATURE_CARD_CLEANUP]    = {u"清理存储卡",     u"清理記憶卡"},
         [Z63_FEATURE_VIDEO_ORIENT]    = {u"竖拍视频",       u"直拍影片"},
+        [Z63_FEATURE_HANDHELD_GUIDE]  = {u"手持引导",       u"手持引導"},
     };
     if (id_code >= 1u && id_code < 32u && labels[id_code][li][0])
         return labels[id_code][li];
@@ -2322,6 +2371,59 @@ static const uint16_t *orient_text(uint32_t id, uint32_t li) {
     if (id == ORIENT_TITLE_TEXT) return li ? u"直拍影片 (播放時的方向)" : u"竖拍视频 (播放时的方向)";
     uint32_t index = id - ORIENT_OPT_TEXT;
     return orient_choice[li][index < FX_Z63_VO_COUNT ? index : 0u][mode == index ? 0u : 1u];
+}
+
+/* The core's message up to its " - " (the advice after it does not fit one row). */
+static uint16_t *gd_ascii(uint16_t *o, uint16_t *end, const char *s) {
+    while (*s && o < end && !(s[0] == ' ' && s[1] == '-' && s[2] == ' ')) *o++ = (uint16_t)(uint8_t)*s++;
+    return o;
+}
+
+static const uint16_t *guide_text(FxZ63Menu *state, uint32_t id, uint32_t li) {
+    uint32_t phase = fx_z63_guide_phase();
+    switch (id) {
+    case GUIDE_TITLE_TEXT: return li ? u"手持引導" : u"手持引导";
+    case GUIDE_ONOFF_TEXT:
+        if (phase == FX_Z63_GUIDE_UNUSABLE || phase == FX_Z63_GUIDE_NO_WORKER)
+            return li ? u"引導: 不可用" : u"引导: 不可用";
+        if (phase != FX_Z63_GUIDE_READY) return li ? u"引導: 準備中..." : u"引导: 准备中...";
+        if (fx_z63_guide_on()) return li ? u"引導: 開啟" : u"引导: 开启";
+        if (fx_z63_guide_partly()) return li ? u"引導: 部分開啟, 按 OK 關閉" : u"引导: 部分开启, 按 OK 关闭";
+        return li ? u"引導: 關閉" : u"引导: 关闭";
+    case GUIDE_PS_TEXT:
+        return fx_z63_guide_ps_on() ? (li ? u"穩定像素位移: 開啟" : u"稳定像素位移: 开启")
+                                    : (li ? u"穩定像素位移: 關閉" : u"稳定像素位移: 关闭");
+    case GUIDE_SAVE_TEXT: {
+        int32_t n = fx_z63_guide_saved();
+        if (n == 0) return li ? u"儲存記錄 (按 OK)" : u"保存记录 (按 OK)";
+        if (n == -23) return li ? u"未儲存: 請刪除以前的 GUIDE 檔案" : u"未保存: 请删除以前的 GUIDE 文件";
+        if (n < 0) return li ? u"未儲存: 請先拍攝" : u"未保存: 请先拍摄";
+        uint16_t *buf = state->guide_text[0], *o = buf, *end = buf + 71;
+        o = theme_wide(o, end, li ? u"已儲存 GUIDE" : u"已保存 GUIDE");
+        o = cl_num(o, end, (uint64_t)n);
+        o = theme_wide(o, end, u".BIN");
+        *o = 0;
+        return buf;
+    }
+    default: break;
+    }
+    /* GUIDE_STATUS_TEXT */
+    uint16_t *buf = state->guide_text[1], *o = buf, *end = buf + 71;
+    char m[64];
+    fx_z63_guide_message(m, sizeof m);
+    o = theme_wide(o, end, li ? u"狀態: " : u"状态: ");
+    if (fx_z63_guide_busy()) o = theme_wide(o, end, li ? u"正在切換..." : u"正在切换...");
+    else if (phase == FX_Z63_GUIDE_NO_WORKER) o = theme_wide(o, end, li ? u"未啟動" : u"未启动");
+    else if (phase == FX_Z63_GUIDE_WAITING || phase == FX_Z63_GUIDE_NOT_STARTED)
+        o = theme_wide(o, end, li ? u"等待相機就緒" : u"等待相机就绪");
+    else if (m[0]) o = gd_ascii(o, end, m);
+    else {
+        o = theme_wide(o, end, li ? u"上次連拍 " : u"上次连拍 ");
+        o = cl_num(o, end, fx_z63_guide_shots());
+        o = theme_wide(o, end, li ? u" 張" : u" 张");
+    }
+    *o = 0;
+    return buf;
 }
 
 void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint32_t *bytes) {
@@ -2598,11 +2700,12 @@ void fx_z63_menu_text(int32_t language, int32_t id, const uint16_t **text, uint3
         *bytes = length * (uint32_t)sizeof(uint16_t);
         return;
     }
-    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)ORIENT_TEXT_END) {
+    if (state && id >= (int32_t)THEME_TITLE_TEXT && id < (int32_t)GUIDE_TEXT_END) {
         uint32_t tli = language == 9 ? 1u : 0u;
         *text = id < (int32_t)THEME_TEXT_END ? theme_text(state, (uint32_t)id, tli)
               : id < (int32_t)CLEANUP_TEXT_END ? cleanup_text(state, (uint32_t)id, tli)
-                                               : orient_text((uint32_t)id, tli);
+              : id < (int32_t)ORIENT_TEXT_END ? orient_text((uint32_t)id, tli)
+                                              : guide_text(state, (uint32_t)id, tli);
         uint32_t length = 0u;
         while ((*text)[length]) ++length;
         *bytes = length * (uint32_t)sizeof(uint16_t);
@@ -2874,8 +2977,10 @@ uint64_t fx_z63_menu_navigate(uint32_t page) {
         return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
     if (state && page == CLEANUP_PAGE && fx_z63_cleanup_allowed(state->owner))
         return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
+    if (state && page == GUIDE_PAGE && fx_z63_guide_allowed(state->owner))
+        return ((uint64_t (*)(uint32_t, uint32_t))(uintptr_t)0x403be714u)(2u, page);
     if (custom_option_page(page) || page == FX_Z63_PHOTO_SDR_PAGE || page == THEME_PAGE ||
-        page == CLEANUP_PAGE ||
+        page == CLEANUP_PAGE || page == GUIDE_PAGE ||
         page == WAV_OPTION_PAGE ||
         page == FX_Z63_AI_MODEL_PAGE || page == FX_Z63_AF_OVERLAY_PAGE ||
         page == FX_Z63_PIXEL_PAGE || page == FX_Z63_PIXEL_FRAMES_PAGE ||

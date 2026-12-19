@@ -12,10 +12,10 @@
  * Sites (C2.01 EG): audio API 0x40e4043c (str x30,[sp,#-0x40]!), PCM submit
  * 0x40d28024 (sub sp,sp,#0x90). Each handler runs that instruction itself and
  * branches back to the second one; at a function entry x9..x17 are free.
- * Differences from the module: CAVE is 0x417f0000 (a page no module uses, so
+ * Differences from the module: CAVE is 0x417fc000 (a page no module uses, so
  * an old shutter.wlm still on the card finds the sites taken and refuses) and
  * the unused video matrices in front of the handlers are gone. */
-        .equ CAVE,        0x417f0000
+        .equ CAVE,        0x417fc000
 
         .section .cave, "ax"
 /* audio API entry. Camera record 2026-12-11 (electronic shutter, single frame): every shot calls it twice
@@ -28,6 +28,7 @@
         .globl shs_api
 shs_api:
         movz x16, #0x417f, lsl #16      /* CAVE */
+        movk x16, #0xc000
         ldr  w9, [x16, #8]
         cbz  w9, 9f
         ldr  x16, [x16]
@@ -160,6 +161,7 @@ shs_api:
         .globl shs_pcm
 shs_pcm:
         movz x16, #0x417f, lsl #16      /* CAVE */
+        movk x16, #0xc000
         ldr  w9, [x16, #8]
         cbz  w9, 9f
         ldr  x16, [x16]

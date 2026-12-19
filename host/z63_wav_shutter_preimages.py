@@ -57,7 +57,7 @@ SITES = (
 # it itself, and where the gate goes on.
 # Function entries the Port patches with a B into the kept cave page SHS_CAVE
 # (handler label in shutter_sound_cave.S, and where it resumes).
-SHS_CAVE = 0x417F0000
+SHS_CAVE = 0x417FC000
 ENTRY_SITES = (
     ("shs.api", 0x40E4043C, 0xF81C0FFE, "shs_api", 0x40E40440),
     ("shs.pcm", 0x40D28024, 0xD10243FF, "shs_pcm", 0x40D28028),

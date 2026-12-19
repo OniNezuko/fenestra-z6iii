@@ -364,10 +364,20 @@ int fx_z63_wav_shutter_select(FxZ63PortState *port, uint32_t preset)
     return wav_select(port, preset, 1);
 }
 
+static int wav_apply(FxZ63PortState *port, uint32_t preset, int save);
+
 static int wav_select(FxZ63PortState *port, uint32_t preset, int save)
 {
-    if (!port || !fx_z63_wav_shutter_allowed(port) ||
-        preset > FX_Z63_WAV_SHUTTER_PRESETS)
+    if (!port || !fx_z63_wav_shutter_allowed(port))
+        return 0;
+    return wav_apply(port, preset, save);
+}
+
+/* wav_select without the allowed() check, for the gate's arm (which runs
+ * before the feature reads as allowed). */
+static int wav_apply(FxZ63PortState *port, uint32_t preset, int save)
+{
+    if (!port || preset > FX_Z63_WAV_SHUTTER_PRESETS)
         return 0;
     FxZ63WavShutter *state = &port->wav_shutter;
     if (!wav_take(state, 1))
@@ -421,6 +431,32 @@ static int wav_select(FxZ63PortState *port, uint32_t preset, int save)
     return ok;
 }
 
+#if defined(__aarch64__)
+/* Checked once per power-on, before the first install (the gate's arm can
+ * run before prepare): while shutter.wlm is on the card the sites are its. */
+extern int fx_card_port_card_mounted(void);
+
+/* from_arm: before the card is mounted, answer "module" (do nothing) and
+ * leave the check to prepare. */
+static int shs_module_on_card(int from_arm)
+{
+    static _Atomic uint32_t checked;          /* 1 no module, 2 module */
+    uint32_t c = atomic_load_explicit(&checked, memory_order_acquire);
+    if (!c && from_arm && !fx_card_port_card_mounted())
+        return 1;
+    if (!c) {
+        int fd = fx_card_boot_open(0, SHS_MODULE_PATH, FX_TEXT_READ);
+        c = fd >= 0 ? 2u : 1u;
+        if (fd >= 0)
+            (void)fx_card_boot_close(0, fd);
+        if (c == 2u && atomic_load_explicit(&shs_installed, memory_order_acquire) == 0u)
+            atomic_store_explicit(&shs_installed, 2u, memory_order_release);
+        atomic_store_explicit(&checked, c, memory_order_release);
+    }
+    return c == 2u;
+}
+#endif
+
 /* Power-on: restore the saved choice once the audio pool has room (the module
  * waited up to 10 s for it). Runs on the card worker after the gate boot. */
 void fx_z63_wav_shutter_prepare(FxZ63PortState *port)
@@ -432,36 +468,62 @@ void fx_z63_wav_shutter_prepare(FxZ63PortState *port)
      * functions. While it is on the card it keeps them and the built-in stays
      * off: its builds up to 2026-12-19 overflow their stack when they find the
      * hooks taken, which stops the camera. */
-    int fd = fx_card_boot_open(0, SHS_MODULE_PATH, FX_TEXT_READ);
-    if (fd >= 0) {
-        (void)fx_card_boot_close(0, fd);
-        atomic_store_explicit(&shs_installed, 2u, memory_order_release);
+    if (shs_module_on_card(0))
         return;
-    }
     (void)shs_install();
 #else
     (void)port;
 #endif
 }
 
-void fx_z63_wav_shutter_boot(FxZ63PortState *port)
-{
 #if defined(__aarch64__)
-    if (!port || !fx_z63_wav_shutter_allowed(port) || !shs_install())
-        return;
+/* The preset saved in SHUT.CFG, 0 when none. */
+static uint32_t shs_saved(void)
+{
     int fd = fx_card_boot_open(0, SHS_CFG_PATH, FX_TEXT_READ);
     if (fd < 0)
-        return;
+        return 0u;
     char digit = 0;
     uint32_t got = 0u;
     uint32_t rc = fx_card_boot_read_native(0, fd, &digit, 1u, &got);
     (void)fx_card_boot_close(0, fd);
     if (rc != 0u || got != 1u || digit < '1' || digit > '0' + (char)FX_Z63_WAV_SHUTTER_PRESETS)
+        return 0u;
+    return (uint32_t)(digit - '0');
+}
+#endif
+
+void fx_z63_wav_shutter_boot(FxZ63PortState *port)
+{
+#if defined(__aarch64__)
+    if (!port || !fx_z63_wav_shutter_allowed(port) || !shs_install())
+        return;
+    uint32_t preset = shs_saved();
+    if (!preset)
         return;
     for (uint32_t waited = 0u; !shs_block(); waited += 100u)
         if (waited >= 10000u || fx_card_boot_wait_ms(0, 100u) != FX_OK)
             return;
-    (void)wav_select(port, (uint32_t)(digit - '0'), 0);
+    (void)wav_select(port, preset, 0);
+#else
+    (void)port;
+#endif
+}
+
+/* The gate switched it on (again): hooks back and the saved sound reloaded.
+ * Runs before the feature reads as allowed, so no allowed() check. A module
+ * still on the card (state 2) keeps the sites. */
+void fx_z63_wav_shutter_arm(FxZ63PortState *port)
+{
+#if defined(__aarch64__)
+    if (!port || shs_module_on_card(1) ||
+        atomic_load_explicit(&shs_installed, memory_order_acquire) == 2u)
+        return;
+    if (!fx_z63_item51_master(&port->item51) || !shs_install())
+        return;
+    uint32_t preset = shs_saved();
+    if (preset && shs_block())
+        (void)wav_apply(port, preset, 0);
 #else
     (void)port;
 #endif
