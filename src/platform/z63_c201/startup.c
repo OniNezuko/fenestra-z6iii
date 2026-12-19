@@ -4,6 +4,9 @@
 #include "card_boot_profile.h"
 #include "fenestra_startup_files.h"
 #include "fenestra_memory.h"
+#include "module_api.h"
+
+extern int fx_z63_menu_ui_up(void);
 
 /* Present only in the ProRes-enabled Port build. */
 extern void fx_z63_prores_service(FxZ63PortState *) __attribute__((weak));
@@ -12,6 +15,10 @@ extern void fx_z63_prores_service(FxZ63PortState *) __attribute__((weak));
  * the whole attach, independent of module workers. */
 void fx_z63_startup_maintenance(FxZ63PortState *state) {
     if (state) atomic_fetch_add_explicit(&state->maintenance_ticks, 1u, memory_order_relaxed);
+    /* The card worker can attach after APP_READY at a moment the menu system is
+     * not up yet; neither place that sets "z63.ui.ready" runs again then, and
+     * modules waiting for it give up (camera 2026-12-19: no module rows). */
+    if (!fx_z63_ui_ready() && fx_z63_menu_ui_up()) fx_z63_ui_set_ready();
     fx_z63_residents_tick(state);
 #ifdef FX_Z63_GCSV
     if (state) fx_z63_gyro_tick(state);
