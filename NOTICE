@@ -11,7 +11,9 @@ Separately licensed files in this tree:
 - src/platform/z63_c201/theme/ (z6iii-theme-loader): MPL-2.0, see
   src/platform/z63_c201/theme/LICENSE.MPL-2.0.
 - src/platform/z63_c201/shutter_sound_cave.S (from z6iii-shutter-sound,
-  derived from z8shuttersound): GPL-3.0-or-later, as its SPDX line states. No rights to Nikon or RED
+  derived from z8shuttersound): GPL-3.0-or-later, as its SPDX line states.
+- src/platform/z63_c201/cleanup/ (from cleanup.wlm): GPL-3.0-or-later, as its
+  header states. No rights to Nikon or RED
 firmware, trademarks, or third-party materials are granted by this project.
 The project is not affiliated with or endorsed by Nikon or RED.
 
