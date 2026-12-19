@@ -1,5 +1,6 @@
 #ifndef FX_Z63_MODULE_API_H
 #define FX_Z63_MODULE_API_H
+#include "fenestra.h"
 #include "fenestra_z63_module.h"
 #include <stdint.h>
 
@@ -20,6 +21,14 @@ int fx_z63_module_title(uint32_t k, uint16_t *out, uint32_t chars);
 uint32_t fx_z63_module_rows_generation(void);
 int fx_z63_module_row_text(uint32_t row, uint16_t *out, uint32_t chars);
 void fx_z63_module_row_press(uint32_t row);
+
+/* Port built-in features (owner FX_Z63_PORT_OWNER, never a module's id):
+ * write into a kept cave page (0x416f6000..0x41800000, one page per call),
+ * patch one text word expected to hold `expect`, and put it back. */
+#define FX_Z63_PORT_OWNER (UINT32_MAX - 1u)
+FxResult fx_z63_port_cave_write(uint64_t address, const void *data, uint32_t bytes);
+FxResult fx_z63_port_text_word(uint64_t address, uint32_t expect, uint32_t want);
+void fx_z63_port_text_restore(uint64_t address);
 
 /* activation.c: 1 when `owner` names a published resident in LOADING/RUNNING. */
 int fx_z63_resident_owner_live(uint32_t owner);

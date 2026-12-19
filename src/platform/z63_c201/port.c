@@ -62,6 +62,9 @@ FxResult fx_z63_card_port_attach(void) {
      * as fid 2; saved OFF keeps stock font). APP_READY retries if early FS fails. */
     (void)fx_z63_fenestra_gate_boot(state);
     (void)fx_z63_assets_font_boot(state);
+    /* Before modules start: the built-in shutter sound takes its two hooks
+     * first, so an old shutter.wlm on the card finds them taken and refuses. */
+    fx_z63_wav_shutter_prepare(state);
 #endif
     fx_z63_ptp_probe(state);
     /* The Loader already runs on a card worker. Keep Setup available if the
@@ -86,6 +89,8 @@ FxResult fx_z63_card_port_attach(void) {
      * dispatch below sets the flag after the menu install. */
     if (fx_z63_menu_ui_up())
         fx_z63_ui_set_ready();
+    /* Last: may wait up to 10 s for the audio pool. */
+    fx_z63_wav_shutter_boot(state);
     return FX_OK;
 }
 

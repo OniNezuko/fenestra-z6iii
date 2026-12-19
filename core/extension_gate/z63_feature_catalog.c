@@ -116,7 +116,7 @@ static const z63_extension_desc_t k_catalog[Z63_FEATURE_CATALOG_COUNT] = {
     {
         Z63_FEATURE_WAV_SHUTTER, "wav_shutter", "camera.photo.wav_shutter",
         "shooting.custom.camera_sounds.shutter_sound", Z63_EXT_KIND_PROVIDER,
-        Z63_EXT_FLAG_HIDDEN,
+        0u,
         Z63_MENU_AREA_NONE, 0u, 0, 0u, 0u, 0u,
         Z63_CATEGORY_SYSTEM
     },

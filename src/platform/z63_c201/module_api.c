@@ -136,6 +136,83 @@ int64_t fx_z63_code_patch(uint64_t owner, uint64_t address, const uint32_t *word
     return result;
 }
 
+/* Port built-in features: the same kept-cave pages and text words as module
+ * patches, owned by FX_Z63_PORT_OWNER so no module can take them. Firmware
+ * hooks whose callers may run outside the Port's own address space (audio
+ * tasks) jump into such a page, as the camera-tested modules did. */
+FxResult fx_z63_port_cave_write(uint64_t address, const void *data, uint32_t bytes) {
+    if (!data || !bytes || bytes > 0x1000u || bytes > UINT64_MAX - address) return FX_ARGUMENT;
+    uint64_t end = address + bytes;
+    if (address < CAVE_BEGIN || end > CAVE_END ||
+        (address & ~UINT64_C(0xfff)) != ((end - 1u) & ~UINT64_C(0xfff)))
+        return FX_BOUNDS;
+    if (!lock_take(200u)) return FX_BUSY;
+    FxResult result = FX_OK;
+    uint64_t page = address & ~UINT64_C(0xfff);
+    CavePage *mine = 0, *free_slot = 0;
+    for (uint32_t i = 0u; i < CAVE_SLOTS; ++i) {
+        if (!caves[i].owner) { if (!free_slot) free_slot = &caves[i]; continue; }
+        if (caves[i].page != page) continue;
+        if (caves[i].owner != FX_Z63_PORT_OWNER) result = FX_BUSY;
+        else mine = &caves[i];
+    }
+    if (result == FX_OK && !mine) {
+        if (!free_slot) result = FX_BUDGET;
+        else *free_slot = (CavePage){page, FX_Z63_PORT_OWNER, 0u};
+    }
+    uintptr_t view = result == FX_OK ? identity_view((uintptr_t)address) : 0u;
+    if (result == FX_OK && !view) result = FX_CAPABILITY;
+    if (result == FX_OK) {
+        const uint8_t *src = (const uint8_t *)data;
+        volatile uint8_t *dst = (volatile uint8_t *)view;
+        for (uint32_t i = 0u; i < bytes; ++i) dst[i] = src[i];
+        sync_code(view, bytes);
+    }
+    lock_drop();
+    return result;
+}
+
+FxResult fx_z63_port_text_word(uint64_t address, uint32_t expect, uint32_t want) {
+    if ((address & 3u) || address < TEXT_BEGIN || address + 4u > TEXT_END) return FX_BOUNDS;
+    if (fx_card_port_route_overlaps((uintptr_t)address, 4u)) return FX_CAPABILITY;
+    if (!lock_take(200u)) return FX_BUSY;
+    FxResult result = FX_OK;
+    uintptr_t view = identity_view((uintptr_t)address);
+    PatchWord *w = find_word(address), *slot = 0;
+    if (!view) result = FX_CAPABILITY;
+    else if (w && w->owner != FX_Z63_PORT_OWNER) result = FX_BUSY;
+    uint32_t current = view ? *(volatile uint32_t *)view : 0u;
+    if (result == FX_OK && current != (w ? w->value : expect) && current != want) result = FX_STALE;
+    if (result == FX_OK && !w) {
+        for (uint32_t k = 0u; k < WORD_SLOTS && !slot; ++k)
+            if (!words_table[k].owner) slot = &words_table[k];
+        if (!slot) result = FX_BUDGET;
+        else *slot = (PatchWord){address, FX_Z63_PORT_OWNER, expect, want, 0u};
+    } else if (result == FX_OK) {
+        w->value = want;
+    }
+    if (result == FX_OK && current != want) {
+        atomic_store_explicit((_Atomic uint32_t *)view, want, memory_order_relaxed);
+        sync_code(view, 4u);
+    }
+    lock_drop();
+    return result;
+}
+
+void fx_z63_port_text_restore(uint64_t address) {
+    if (!lock_take(200u)) return;
+    PatchWord *w = find_word(address);
+    if (w && w->owner == FX_Z63_PORT_OWNER) {
+        uintptr_t view = identity_view((uintptr_t)address);
+        if (view && atomic_load_explicit((_Atomic uint32_t *)view, memory_order_relaxed) == w->value) {
+            atomic_store_explicit((_Atomic uint32_t *)view, w->original, memory_order_relaxed);
+            sync_code(view, 4u);
+        }
+        if (view) *w = (PatchWord){0};
+    }
+    lock_drop();
+}
+
 /* Returns 1 when the owner holds nothing any more. */
 static int release_locked(uint32_t owner) {
     int clean = 1, touched = 0;

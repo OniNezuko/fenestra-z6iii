@@ -17,6 +17,7 @@ from build_card_fenestra import (
     link_pie,
     new_output,
     read_core,
+    run,
 )
 from build_card_loader import LOADER, branch, native_inputs
 from file_io import sha
@@ -49,6 +50,8 @@ from z63_raw_precapture_preimages import SITES as PC_SITES
 from z63_raw_precapture_preimages import assembly_rows as pc_assembly_rows
 from z63_raw_precapture_preimages import validate as validate_raw_precapture
 from z63_wav_shutter_preimages import SITES as WAV_SITES
+from z63_wav_shutter_preimages import ENTRY_SITES as WAV_ENTRY_SITES
+from z63_wav_shutter_preimages import SHS_CAVE as WAV_SHS_CAVE
 from z63_wav_shutter_preimages import assembly_rows as wav_assembly_rows
 from z63_wav_shutter_preimages import validate as validate_wav_shutter
 import z63_c6_preimages as c6_preimages_mod
@@ -510,6 +513,40 @@ def wav_shutter_routes(original):
     return routes
 
 
+def shutter_sound_cave(out, original):
+    """Links shutter_sound_cave.S at SHS_CAVE + 0x40 and returns the assembly
+    rows the Port copies into that page at attach (wav_shutter.c)."""
+    for name, site, before, _label, _resume in WAV_ENTRY_SITES:
+        if int.from_bytes(original[site-BASE:site-BASE+4], 'little') != before:
+            raise ValueError(f'Z6III C2.01 shutter sound entry differs at {site:#x}: {name}')
+    if any(original[WAV_SHS_CAVE-BASE:WAV_SHS_CAVE-BASE+0x1000]):
+        raise ValueError(f'Z6III C2.01 shutter sound cave page {WAV_SHS_CAVE:#x} is not zero')
+    resume = {label: at for _n, _s, _b, label, at in WAV_ENTRY_SITES}
+    obj, elf, script, raw = (out/f'shs_cave.{ext}' for ext in ('o', 'elf', 'ld', 'bin'))
+    run('clang', '--target=aarch64-none-elf', '-c', ROOT/'src/platform/z63_c201/shutter_sound_cave.S', '-o', obj)
+    script.write_text(f'API_NEXT = {resume["shs_api"]:#x};\nPCM_NEXT = {resume["shs_pcm"]:#x};\n'
+                      f'SECTIONS {{ . = {WAV_SHS_CAVE + 0x40:#x}; .cave : {{ *(.cave) }} '
+                      '/DISCARD/ : { *(.text) *(.data) *(.bss) } }\n', encoding='ascii')
+    run('ld.lld', '-T', script, obj, '-o', elf)
+    run('llvm-objcopy', '-O', 'binary', '-j', '.cave', elf, raw)
+    blob = raw.read_bytes()
+    labels = {}
+    for line in run('llvm-nm', '--defined-only', elf).splitlines():
+        fields = line.split()
+        if len(fields) == 3:
+            labels[fields[2]] = int(fields[0], 16)
+    entries = [labels[label] for _n, _s, _b, label, _r in WAV_ENTRY_SITES]
+    if not blob or len(blob) > 0x1000 - 0x40 or \
+            any(not WAV_SHS_CAVE + 0x40 <= at < WAV_SHS_CAVE + 0x40 + len(blob) or at & 3 for at in entries):
+        raise ValueError('shutter sound cave layout')
+    rows = ['.section .rodata.fx_z63_shs_cave,"a",%progbits', '.p2align 3',
+            '.global fx_z63_shs_layout', 'fx_z63_shs_layout:',
+            f'.quad {WAV_SHS_CAVE:#x},' + ','.join(f'{at:#x}' for at in entries),
+            f'.word {len(blob)},0', '.global fx_z63_shs_blob', 'fx_z63_shs_blob:']
+    rows += ['.byte ' + ','.join(str(x) for x in blob[i:i + 16]) for i in range(0, len(blob), 16)]
+    return rows
+
+
 def item51_runtime_routes():
     words = {name: (site, before, link) for name, site, before, _target, link in ITEM51_SITES}
     routes = []
@@ -702,6 +739,7 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         *pc_assembly_rows(pc_preimages),
         '.section .rodata.z63_wav_shutter_preimages,"a",%progbits',
         *wav_assembly_rows(wav_preimages),
+        *shutter_sound_cave(out, original),
         '.section .rodata.z63_c6_preimages,"a",%progbits',
         *c6_preimages_mod.assembly_rows(c6_preimages),
         '.section .rodata.z63_c24_preimages,"a",%progbits',

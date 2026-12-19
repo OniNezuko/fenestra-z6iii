@@ -20,6 +20,15 @@ WINDOWS = (
     ("shutter.event", 0x40FC8AF0, 0x1D0, "a21245426bddd4bdc1da415edbb1b94c9c7f1301df8ecf31f9fda1304496fc33"),
     ("shutter.play", 0x40FC8CB4, 0xA0, "1ed336b3d8f1bd76e5a1c532ca30bb20bada2d4889ab1bc1e9e80c0f91ef6def"),
     ("shutter.settings", 0x403FF308, 0x34, "e362648b0713972baa9f8da8090d92bfeaec53fe4808b68d6ca66ed60cb7b344"),
+    # PCM substitution (shutter_sound_routes.S): audio API with its callers W1/W2/W3
+    # and the cut 0x40e407bc, the PCM submit entry, the shutter engine's completion
+    # callback the handlers compare against, and the audio pool size/allocate calls.
+    ("shs.audio", 0x40E40380, 0x2E0, "2d5ea49295134c15af31897bd8f46898bd47bb8f05d8e582f68624d127be4fa1"),
+    ("shs.cut", 0x40E407BC, 0x60, "375bf4f0902eb5cd8ec9869312b4ab3cad73b09154bf92da9f08d4d1c52ed7b8"),
+    ("shs.pcm", 0x40D28024, 0x40, "8f70a051bfc6d620b0a042128b9bfff3d23504dd3f44fb04e10d6eeb3c602196"),
+    ("shs.engine_done", 0x40F89678, 0x10, "b1b87c5939e38ec0b6b9a28bbaae7c85f67d34c37f76ff82531a11bb90f4d844"),
+    ("shs.pool_size", 0x40D32E44, 0x20, "78b52240774fc52a1996df77caf84caf03f73fb18be75b2db8d18fa7bdc2a7b0"),
+    ("shs.pool_alloc", 0x40D32D00, 0x20, "f7104117ec5b0562721b34ab1f33e57a167c507d94a1731bdf2210937cec0318"),
     ("sound.menu.page", 0x453014F0, 0x60, "fa76dc67042cfa0476636a89ff0e777c593db7d32cf25b8bb408e6be7440fa28"),
     ("sound.menu.descriptor", 0xA028D68A0, 0x40, "6f2eae03f18a46506b54820d77f6e447344bd87cde52cea06fe1fd1184a80951"),
     ("sound.menu.header", 0x43E36D40, 0x110, "6f46f53e770776547812fdb6547a13bd252df44d8792ca2f475ef4e2ded53ad3"),
@@ -42,6 +51,16 @@ WINDOWS = (
 
 SITES = (
     ("shutter.play", 0x40FC8D24, 0x97F9DF82, 0x40E40B2C, True),
+)
+
+# Function-entry routes (link 0): the stock first instruction, the gate that runs
+# it itself, and where the gate goes on.
+# Function entries the Port patches with a B into the kept cave page SHS_CAVE
+# (handler label in shutter_sound_cave.S, and where it resumes).
+SHS_CAVE = 0x417F0000
+ENTRY_SITES = (
+    ("shs.api", 0x40E4043C, 0xF81C0FFE, "shs_api", 0x40E40440),
+    ("shs.pcm", 0x40D28024, 0xD10243FF, "shs_pcm", 0x40D28028),
 )
 
 
@@ -102,6 +121,9 @@ def validate(original):
         if word != expected or (word >> 26) != (0x25 if link else 0x05) or \
                 branch_target(word, site) != target:
             raise ValueError(f"{name} branch differs at {site:#x}")
+    for name, site, expected, _gate, _resume in ENTRY_SITES:
+        if struct.unpack_from("<I", original, offset(site))[0] != expected:
+            raise ValueError(f"{name} entry differs at {site:#x}")
     page = struct.unpack_from("<12Q", original, offset(0x453014F0))
     if (page[0] & 0xFFFFFFFF) != 0x02EF0002 or page[10] != 0xA028D68A0:
         raise ValueError("Camera sounds page object differs")

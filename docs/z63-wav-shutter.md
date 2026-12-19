@@ -1,6 +1,8 @@
 # Z6III C2.01 Item 51 C4：卡内 WAV 自定义快门声（Host 切片）
 
-状态：宿主实现、Port 编译与单测通过；未启动 QEMU，未刷机，未在真机扬声器上验收。
+状态：Port 编译与单测通过；QEMU 中安装、开机恢复选择、PCM 载入已验证；
+播放处理器字节与在真机上验收过的 shutter.wlm（2026-12-19，单拍、连拍、C15）
+逐条指令一致。本 Port 构建尚未在真机扬声器上验收。
 
 ## 原生落点与播放站点
 
@@ -27,6 +29,28 @@ sink 同时满足时尝试自定义输出；锁忙、无 sink、解析失败或�
 当前设备构建没有绑定实际 PCM sink，因此真机仍播放原厂声音，宿主测试通过
 sink 回调验证 WAV 视图确实被送到播放边界。** 这是待硬件/音频服务闭合项，
 不能把宿主通过说成真实自定义声音已发声。
+
+## 播放（2026-12-19 起）
+
+真机播放来自 shutter.wlm（z6iii-shutter-sound）在相机上验收过的两段处理器，
+现在编进 Port（`src/platform/z63_c201/shutter_sound_cave.S`）：
+
+- 构建时 `build_z63_card_port.py` 把该文件单独链接到 `SHS_CAVE + 0x40`
+  （`SHS_CAVE = 0x417f0000`，C2.01 EG 中全零的已映射代码页），字节嵌入 Port。
+- attach 时、模块启动之前，`fx_z63_wav_shutter_prepare` 用 Port 自有的
+  `fx_z63_port_cave_write` / `fx_z63_port_text_word`（owner
+  `FX_Z63_PORT_OWNER`，模块无法占用同一页或同一字）写入处理器，再在音频 API
+  入口 `0x40e4043c`（`str x30,[sp,#-0x40]!`）与 PCM 提交入口 `0x40d28024`
+  （`sub sp,sp,#0x90`）各写一条 B。处理器不能放在 Port 映像里：音频驱动从
+  看不到 Port 内存的任务调用这两个函数（QEMU 中经 veneer 跳入 Port 即停机）。
+- 选择 `WAV n` 时把 48 kHz 16-bit 单/双声道剪辑转成 48 kHz 立体声、最多 1.5 s，
+  拷入音频池中的状态块（`0x40d32d00` 分配），处理器在原厂快门 PCM 处换成该
+  剪辑：间隔 50 ms 后完整播放；连拍每帧打断仍在播放的剪辑并从头播放。
+- 选择保存在 `A:\FENESTRA\SND\SHUT.CFG`（一个数字），开机恢复。
+- 卡上仍有 `A:\FENESTRA\PLUGINS\shutter.wlm` 时内置功能不安装，钩子留给
+  该模块：2026-12-19 之前的模块版本在发现钩子被占用时会栈溢出导致停机。
+- 功能 `wav_shutter` 不再隐藏（与 `raw_precapture` 相同：provider、无独立行、
+  默认开启）。
 
 ## 前像与 fail-closed
 
@@ -61,7 +85,7 @@ stage-6 初始映射区，标 `flags=3` 延迟校验。
 | `sound.text.2381.entry` | `0x43352aec` | 8 | 0 | `cb8094c9748829e7d8a6bf1e17ea58e4a66bd9dba5d21d52b6a87441519d6f36` |
 | `sound.text.2381.string` | `0x433e7ce4` | 8 | 0 | `90c68ce7d8c57defcb27739c0479aa24e5e5bd293259d7459c97736edf4c3304` |
 
-唯一路由站点：
+路由站点（另有上述两处由 Port 直接写入的函数入口 B）：
 
 | Site | VA | Word | Target |
 | --- | ---: | ---: | ---: |
@@ -78,8 +102,8 @@ $py = '<local-path>'
 
 ## 未验证
 
-- 实际 PCM sink/扬声器输出、快门到声音时序、自定义 WAV 与静音/AF 提示音/
-  录像音轨/音量设置的最终混合仍是硬件待闭合项；当前设备路径 fail-closed
-  回退原厂声音。
+- 本 Port 构建在真机扬声器上的输出（处理器与已验收的模块相同，但安装路径
+  是新的）；静音、AF 提示音、录像音轨与音量设置下的表现。
+- QEMU 不执行到快门音频调用，播放只能在真机上验证。
 - 真机 FAT32/exFAT 路径读取、真实 4 个预设文件的校验与热插拔行为。
 - HE/HEIF、电子快门、机械快门、电池与热条件下的真实声学验收。

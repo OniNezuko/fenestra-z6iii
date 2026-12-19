@@ -48,7 +48,7 @@ class WavShutterTests(unittest.TestCase):
                      address + size <= preimages.STAGE6_DDR_END))
         }
         self.assertEqual(deferred_names, expected_deferred)
-        self.assertEqual(len(audit["windows_deferred"]), 6)
+        self.assertEqual(len(audit["windows_deferred"]), 12)
         rows = [(name, address, size, bytes.fromhex(digest))
                 for name, address, size, digest in preimages.WINDOWS]
         asm = "\n".join(preimages.assembly_rows(rows))

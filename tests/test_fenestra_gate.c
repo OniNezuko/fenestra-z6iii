@@ -418,7 +418,7 @@ static void test_catalog(void)
             assert(catalog[i].kind == Z63_EXT_KIND_PROVIDER);
             assert(catalog[i].category == Z63_CATEGORY_SYSTEM);
             assert((catalog[i].flags & Z63_EXT_FLAG_UI_ROW) == 0u);
-            assert((catalog[i].flags & Z63_EXT_FLAG_HIDDEN) != 0u);
+            assert((catalog[i].flags & Z63_EXT_FLAG_HIDDEN) == 0u);
             assert(strcmp(catalog[i].id, "wav_shutter") == 0);
             assert(catalog[i].native_location != NULL);
         }
@@ -445,7 +445,7 @@ static void test_catalog(void)
     static const char *const hidden_ids[] = {
         "battery_guard", "cfgmenu", "compose", "false_color", "gyro_gcsv",
         "paired_hdr", "photo_presets", "r3d_ne", "raw_quality", "video_color_lut",
-        "wav_shutter", "af_subject_overlay", "pixel_shift_merge"
+        "af_subject_overlay", "pixel_shift_merge"
     };
     for (size_t k = 0u; k < sizeof(hidden_ids) / sizeof(hidden_ids[0]); ++k) {
         int found = 0;
@@ -460,7 +460,8 @@ static void test_catalog(void)
     static const char *const visible_ids[] = {
         "h265_quality", "ai_model_switch", "nraw_tier", "prores_ctrl",
         "zh_font", "raw_precapture", "item51.nlog_nr", "item51.log_type",
-        "item51.view_assist", "desqueeze", "debug_bridge", "photo_tools"
+        "item51.view_assist", "desqueeze", "debug_bridge", "photo_tools",
+        "wav_shutter"
     };
     for (size_t k = 0u; k < sizeof(visible_ids) / sizeof(visible_ids[0]); ++k) {
         int found = 0;
@@ -472,8 +473,8 @@ static void test_catalog(void)
         }
         assert(found);
     }
-    assert(catalog_mask(0) == UINT32_C(0x13ec4e0));
-    assert(catalog_mask(1) == UINT32_C(0xc13b1f));
+    assert(catalog_mask(0) == UINT32_C(0x13fc4e0));
+    assert(catalog_mask(1) == UINT32_C(0xc03b1f));
     printf("PASS catalog: stable IDs, hidden shells and confirmed menu entries\n");
 }
 
@@ -507,7 +508,7 @@ static void test_first_boot_and_gate(void)
     assert(h.saved_master == 1 && h.save_calls >= 1);
     assert(z63_fenestra_adapter_feature_allowed(&adapter, "h265_quality"));
     assert(z63_fenestra_adapter_feature_allowed(&adapter, "raw_precapture"));
-    assert(!z63_fenestra_adapter_feature_allowed(&adapter, "wav_shutter"));
+    assert(z63_fenestra_adapter_feature_allowed(&adapter, "wav_shutter"));
     assert(!z63_fenestra_adapter_feature_allowed(&adapter, "raw_quality"));
     assert(!z63_fenestra_adapter_feature_allowed(&adapter, "r3d_ne"));
     assert(!z63_fenestra_adapter_feature_enabled(&adapter, Z63_FEATURE_RAW_QUALITY));
