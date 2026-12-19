@@ -11,9 +11,10 @@ The built-in features taken from the project's own plugins (z6iii-theme-loader,
 cleanup.wlm, vorient.wlm, guide.wlm, psmerge.wlm) are relicensed by their author
 under the same terms as the rest of this tree.
 
-Separately licensed files in this tree, derived from third-party GPL code:
-- src/platform/z63_c201/psmerge/engine/ (z8pixelshift, NikonFirmwarePatch):
-  GPL-3.0-or-later, as its SPDX lines state.
+The shutter-sound handlers (src/platform/z63_c201/shutter_sound/) and the
+pixel-shift merge engine (src/platform/z63_c201/psmerge/) were written anew
+from behaviour specifications (docs/z63-shutter-sound-spec.md,
+docs/z63-psmerge-spec.md) and contain no third-party code.
 
 No rights to Nikon or RED firmware, trademarks, or third-party materials are
 granted by this project.

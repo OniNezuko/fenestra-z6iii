@@ -7,8 +7,8 @@
 ## 作用
 
 把一组像素位移照片（4/8/16/32 张 NEF）合成为 NX Studio 可打开的 `.NEFX`。引擎是
-z8pixelshift（NikonFirmwarePatch，GPL-3.0-or-later）的 Z6III 移植，与 psmerge.wlm 和
-NLoader 程序 PSMERGE.NLB 是同一份代码。成品写到
+本项目按行为规格（[z63-psmerge-spec.md](z63-psmerge-spec.md)）重新编写的，不含第三方代码；
+输出与 psmerge.wlm 逐字节相同。成品写到
 `A:\FENESTRA\MERGED\<文件夹>_<首帧>_MERGED[_n].NEFX`，完成后再写一个 `.OK` 标记
 （没有 `.OK` 的成品视为未完成）。`MERGED` 文件夹需要先建好。日志：`A:\FENESTRA\PSMERGE.LOG`、
 `PSMREAD.LOG`。
@@ -37,13 +37,16 @@ Port 原有的 **润饰 › 像素变化合成** 页（页 `0x7020`，回放 i �
 
 ## 实现
 
-- `src/platform/z63_c201/psmerge/`：`engine/`（与模块相同，只有 job.c 一行注释为通过公开导出检查改写了盘符）、
-  `fxdir.c/h`（固件目录枚举，与模块相同）、`psmerge_core.c`（模块的 main.c，只把模块入口换成
-  `psm_core_*` 三个函数，并加了按所选帧合成）、`psm_host.h`。`engine/` 来自 z8pixelshift，
-  保留 GPL-3.0-or-later；其余（`psmerge_core.c`、`fxdir`、`psm_host.h`、`psmerge_builtin.c/.h`）
-  是本项目自己的代码，许可与 Fenestra 相同。
-- 引擎用双精度浮点：这几个文件编译时不加 `-mgeneral-regs-only`（`compile_pie_sources`
-  新增 `general_regs=False`），只在自己的任务里调用。固件的异常入口会保存 Q0..Q31、FPCR、FPSR。
+- `src/platform/z63_c201/psmerge/`：`psm_*.c`、`psm_int.h`（合成引擎：扫描、RAW 解码、
+  4/8/16/32 张合成、NEFX 写出、日志）、`fxdir.c/h`（固件目录枚举）、`psm_host.h`（引擎与宿主的接口）。
+  全部是本项目的代码，许可与 Fenestra 相同。
+- 重写的方法（2026-12-19）：先由读过旧引擎（z8pixelshift，GPL-3.0）的一方写出不含代码的行为与
+  文件格式规格 [z63-psmerge-spec.md](z63-psmerge-spec.md)，再由没看过旧代码的一方只按规格和
+  `psm_host.h`/`fxdir`/`psmerge_builtin.c` 编写。结果：
+  - 130、120 两组（4 张）的成品与旧引擎、与相机上的 psmerge.wlm 逐字节相同；
+  - 用 130 组改写机内注释字段做出的 8/16/32 张合成组，新旧引擎的成品也逐字节相同；
+  - PC 上每组 0.29–0.32 秒（旧 0.36–0.38），峰值内存 2.8 MB（4 张）到 10.2 MB（32 张）；
+  - 只用整数运算，按普通方式（`-mgeneral-regs-only`）编译。
 - `psmerge_builtin.c` 提供 `fxh_*`：用 `sdk.c` 中与模块绑定相同的卡函数（新导出
   `fx_z63_card_open/read/close/remove`）和相同的路径规则（只能写 `A:\FENESTRA` 下），
   写入与定位直接调用同样的固件函数 `0x402e37e0`、`0x402e38bc`。合成任务：256 KiB 栈，

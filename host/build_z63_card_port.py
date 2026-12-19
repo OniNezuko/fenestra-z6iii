@@ -944,12 +944,13 @@ def build(firmware, core_dir, destination, *, prores_writer=None, h265_quality=N
         out, 'guide', ('src/platform/z63_c201/guide/guide_core.c',),
         include_dirs=(ROOT/GUIDE_DIR, guide_generate(out, firmware)), timeout=timeout,
         cflags=('-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
-    # The tripod pixel-shift merge (psmerge.wlm's engine, unchanged) uses double-precision FP:
-    # built without -mgeneral-regs-only and called only on its own task (psmerge_builtin.c).
+    # The tripod pixel-shift merge (psmerge/, written from docs/z63-psmerge-spec.md); integer only,
+    # run only on its own task (psmerge_builtin.c). -O2: the RAW decoder and merge are the hot path.
     port_objects = (*port_objects, *compile_pie_sources(
-        out, 'psmerge', ('src/platform/z63_c201/psmerge/psmerge_core.c',
-                         'src/platform/z63_c201/psmerge/fxdir.c'),
-        include_dirs=(ROOT/'src/platform/z63_c201/psmerge',), timeout=timeout, general_regs=False,
+        out, 'psmerge', tuple(f'src/platform/z63_c201/psmerge/{name}.c' for name in
+                              ('psm_io', 'psm_job', 'psm_merge', 'psm_nefx', 'psm_raw', 'psm_scan',
+                               'psm_util', 'fxdir')),
+        include_dirs=(ROOT/'src/platform/z63_c201/psmerge',), timeout=timeout,
         cflags=('-O2', '-Wno-error', '-Wno-conversion', '-Wno-sign-conversion', '-Wno-shadow')))
     iat_source, imported_core_syms = build_port_iat_source(out, core['exports'], port_objects)
     iat_objects = compile_pie_sources(out, 'iat', (iat_source,), timeout=timeout)

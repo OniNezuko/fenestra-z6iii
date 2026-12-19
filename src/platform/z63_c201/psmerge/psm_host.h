@@ -1,4 +1,4 @@
-/* What the pixel-shift merge core (psmerge_core.c, from psmerge.wlm's main.c) needs from its host.
+/* What the pixel-shift merge core (psm_*.c, written from docs/z63-psmerge-spec.md) needs from its host.
  * In psmerge.wlm these came from common/fxhost.c; in the Port, psmerge_builtin.c provides them over
  * the same card functions the module used. Paths without a drive are below A:\FENESTRA. */
 #ifndef PSM_HOST_H
@@ -23,7 +23,7 @@ uint32_t fxh_presses(uint32_t row);              /* rows 0 and 1: presses so far
 void *psm_host_alloc(uint32_t bytes, uint32_t pool);
 void psm_host_release(void *p);
 
-/* The core's entry points (psmerge_core.c, built with FP/SIMD on; call only on the merge task). */
+/* The core's entry points (psm_*.c; call only on the merge task). */
 int psm_core_init(void);                         /* 1 when ready */
 int psm_core_supported(void);
 int psm_core_run(uint32_t mode);                 /* PSM_MODE_NEWEST 0, PSM_MODE_ALL 1; engine status */
